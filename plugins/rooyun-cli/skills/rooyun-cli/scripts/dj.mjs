@@ -51,7 +51,7 @@ const DEFAULT_BASE = "https://www.rooyun.com";
  *
  * 它不是第二个真相源：生成脚本从 SKILL.md 派生写入，两处不一致时构建就红。
  */
-const EMBEDDED_SKILL_VERSION = "1.64.0";
+const EMBEDDED_SKILL_VERSION = "1.65.0";
 
 /**
  * 单次 HTTP 请求的**空闲**超时（毫秒）：两次收到字节之间允许的最大间隔，
@@ -318,6 +318,20 @@ function readToken(base) {
   return resolved;
 }
 
+/** 终端用户标记请求头名与形态（与服务端 src/lib/server/v1/end-user.ts 同口径：1–64 位字母、数字或 _ . : -） */
+const END_USER_HEADER = "x-rooyun-end-user";
+const END_USER_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+/** `--end-user <id>` 优先于环境变量 ROOYUN_END_USER；形态不对本地就拒（服务端同样 400），别发出去白打一次 */
+function readEndUser(flags) {
+  const raw = flags["end-user"] !== undefined ? flags["end-user"] : process.env.ROOYUN_END_USER;
+  if (raw === undefined || raw === "") return null;
+  if (typeof raw !== "string" || !END_USER_RE.test(raw)) {
+    fail("--end-user / ROOYUN_END_USER 只能是 1–64 位字母、数字或 _ . : -（传你方的不透明用户编号，别传手机号邮箱）");
+  }
+  return raw;
+}
+
 function readBase(flags) {
   // 回退旧名：改名前配好 DUANJU_API_BASE 的用户不用改环境变量
   const raw = flags.base || process.env.ROOYUN_API_BASE || process.env.DUANJU_API_BASE || DEFAULT_BASE;
@@ -363,14 +377,21 @@ async function readBodyWithProgress(response, onProgress) {
  * opts.tolerateNonJson：响应不是 JSON（网关/CDN 的 HTML 5xx）时不退出进程，
  * 返回 `{ status, envelope: null }` 交给调用方决定回落或重试（直传会话用）。
  */
-async function request(ctx, method, path, body, opts = {}) {
-  const url = `${ctx.base}/api/v1${path}`;
-  const headers = {
+/** 每个 v1 请求都带的头：鉴权、自报版本、终端用户标记（JSON 请求与 CSV 下载共用一处，免得两边漂移） */
+function requestHeaders(ctx, accept = "application/json") {
+  return {
     authorization: `Bearer ${ctx.token}`,
-    accept: "application/json",
+    accept,
     // 自报本地 skill 版本：落后时服务端在错误的 suggestion / meta.skillUpdate 里提示更新
     "x-rooyun-skill-version": localSkillVersion(),
+    // 终端用户标记（OpenAPI 2.65.0）：共用账号对接时记到任务 / 作业 / run / 会话上，只是标记、不影响计费与权限
+    ...(ctx.endUser ? { [END_USER_HEADER]: ctx.endUser } : {}),
   };
+}
+
+async function request(ctx, method, path, body, opts = {}) {
+  const url = `${ctx.base}/api/v1${path}`;
+  const headers = requestHeaders(ctx);
   // FormData 的 content-type 必须由 fetch 自己带（里面有 multipart 边界串），
   // 手写会让服务端解析不出文件字段；Content-Length 也由它按 Blob 大小自动算出
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
@@ -1164,6 +1185,17 @@ const SKIP_REASON_LABEL = {
   foreign_creator: "作者不是这个博主，已排除",
 };
 
+/** `GET /v1/me` 的 `limits`（2.65.0 起，按账号档位生效）→ 几行人读文字；缺席就不打 */
+function meLimitLines(l) {
+  if (!l || typeof l !== "object") return [];
+  return [
+    `档位    限流 ×${l.rateMultiplier ?? 1}${l.templateRunsOpenApi ? "　已单独开通模板出片" : ""}`,
+    `模板作业 账号同时 ${l.templateRunsActive ?? "-"}｜每令牌同时 ${l.templateRunsActivePerToken ?? "-"}｜每令牌每天 ${l.templateRunsDailyPerToken ?? "-"}`,
+    `委托 run 每令牌同时 ${l.agentRunsActivePerToken ?? "-"}｜每令牌每天 ${l.agentRunsDailyPerToken ?? "-"}`,
+    `素材流量 上传 ${l.uploadGiBDailyPerToken ?? "-"} GiB/天｜下载 ${l.downloadGiBDailyPerToken ?? "-"} GiB/天（每令牌）`,
+  ];
+}
+
 const pretty = {
   me: (d) =>
     [
@@ -1172,6 +1204,7 @@ const pretty = {
       `权限    ${d.scopes.join(", ")}`,
       `有效期  ${d.expiresAt ?? "长期有效"}`,
       `限额    ${d.spendLimitCredits ?? "未设限"}（已用 ${d.spentCredits}）`,
+      ...meLimitLines(d.limits),
     ].join("\n"),
   creatorResolve: (d) =>
     d.kind === "creator"
@@ -2964,7 +2997,10 @@ async function cmdCanvas(ctx, { positional, flags }) {
     if ((data?.summary?.errors ?? 0) > 0) process.exit(EXIT.apiError);
     return;
   }
-  fail(`未知子命令 canvas ${sub}（可用：list / create / structure / lint）`);
+  if (sub === "activity") return canvasActivity(ctx, positional.slice(1), flags);
+  if (sub === "revert") return canvasRevert(ctx, positional.slice(1));
+  if (sub === "run-text") return canvasRunText(ctx, positional.slice(1), flags);
+  fail(`未知子命令 canvas ${sub}（可用：list / create / structure / lint / activity / revert / run-text）`);
 }
 
 async function cmdOps(ctx, { positional, flags }) {
@@ -3260,7 +3296,110 @@ async function cmdAssets(ctx, { positional, flags }) {
     handle(ctx, await request(ctx, "GET", `/assets/${encodeURIComponent(assetId)}`));
     return;
   }
-  fail(`未知子命令 assets ${sub}（可用：list / get）`);
+  if (sub === "search") {
+    const q = positional.slice(1).join(" ").trim();
+    if (!q) fail('dj.mjs assets search "<自然语言描述>" [--kind image|video|audio] [--limit N]');
+    const query = qs({ q, kind: typeof flags.kind === "string" ? flags.kind : undefined, limit: intFlag(flags, "limit", undefined) });
+    handle(ctx, await request(ctx, "GET", `/assets/search${query}`), renderAssetMatches);
+    return;
+  }
+  if (sub === "similar") {
+    const assetId = positional[1];
+    if (typeof assetId !== "string") fail("dj.mjs assets similar <assetId> [--kind image|video|audio] [--limit N]");
+    const query = qs({ kind: typeof flags.kind === "string" ? flags.kind : undefined, limit: intFlag(flags, "limit", undefined) });
+    handle(ctx, await request(ctx, "GET", `/assets/${encodeURIComponent(assetId)}/similar${query}`), renderAssetMatches);
+    return;
+  }
+  fail(`未知子命令 assets ${sub}（可用：list / get / search / similar）`);
+}
+
+// ---------------------------------------------------------------------------
+// 画布安全（OpenAPI 2.70.0）：外部写入活动流与撤回、运行生成型文本卡
+// ---------------------------------------------------------------------------
+
+const ACTIVITY_SOURCE_LABEL = { token: "开放 API", agent: "创作助手", site: "站内" };
+
+/** `canvas activity <canvasId> [--limit N]`：令牌 / 助手对这张画布的写入（最近在前，保留 30 天） */
+async function canvasActivity(ctx, positional, flags) {
+  const canvasId = requireUuidArg(positional[0], "canvasId", "dj.mjs canvas activity <canvasId> [--limit N]");
+  handle(ctx, await request(ctx, "GET", `/canvases/${encodeURIComponent(canvasId)}/activity${qs({ limit: intFlag(flags, "limit", undefined) })}`), (d) =>
+    (d.items ?? [])
+      .map(
+        (a) =>
+          `${a.revertable ? "↺" : " "} ${a.id}　${a.createdAt}　${ACTIVITY_SOURCE_LABEL[a.source] ?? a.source}${a.tokenName ? `(${a.tokenName})` : ""}　${a.kind}` +
+          `　${a.summary}${a.credits ? `　${a.credits} 积分` : ""}${a.revertedAt ? `　已撤回 ${a.revertedAt}` : ""}`,
+      )
+      .join("\n") || "（没有外部写入记录）",
+  );
+}
+
+/** `canvas revert <canvasId> <activityId>`：撤回一条外部写入（24 小时内；用户手改过的卡会被跳过并列出） */
+async function canvasRevert(ctx, positional) {
+  const usage = "dj.mjs canvas revert <canvasId> <activityId>";
+  const canvasId = requireUuidArg(positional[0], "canvasId", usage);
+  const activityId = requireUuidArg(positional[1], "activityId", usage);
+  const data = handle(
+    ctx,
+    await request(ctx, "POST", `/canvases/${encodeURIComponent(canvasId)}/activity/${encodeURIComponent(activityId)}/revert`, {}),
+    (d) => [`已撤回 → 画布版本 ${d.version}　还原 ${(d.revertedNodeIds ?? []).length} 张卡`, ...(d.skipped ?? []).map((x) => `  跳过 ${x.id}：${x.reason}`)].join("\n"),
+  );
+  if (data && (data.skipped ?? []).length) process.stderr.write("dj: 被跳过的卡在写入之后被改过（多半是用户手改），为保护用户的修改没有还原。\n");
+}
+
+/**
+ * `canvas run-text <canvasId> <nodeId> [--if-version N] [--yes --request-id <uuid>]`
+ * 运行生成型文本卡（按卡上的生成指令与上游现采，按次扣费）：不带 --yes 只报价。
+ */
+async function canvasRunText(ctx, positional, flags) {
+  const usage = "dj.mjs canvas run-text <canvasId> <nodeId> [--if-version N] [--yes --request-id <uuid>]";
+  const canvasId = requireUuidArg(positional[0], "canvasId", usage);
+  const nodeId = positional[1];
+  if (typeof nodeId !== "string" || !nodeId) fail(usage);
+  const ifVersion = flags["if-version"] !== undefined ? intFlag(flags, "if-version", undefined) : undefined;
+  const path = `/canvases/${encodeURIComponent(canvasId)}/nodes/${encodeURIComponent(nodeId)}/run-text`;
+  if (quoteOnly(flags)) {
+    // 报价也要带 requestId（契约必填）；报价不扣费，这里现取一个即可
+    const { requestId } = jobRequestId(flags);
+    handle(ctx, await request(ctx, "POST", path, { requestId, dryRun: true }), (d) =>
+      [`报价  ${d.credits} 积分 / 次（画布版本 ${d.version}）`, `余额  ${d.balance}`, d.quoteId ? `凭证  ${d.quoteId}` : ""].filter(Boolean).join("\n"),
+    );
+    printQuoteNextStep(flags);
+    process.stderr.write("dj: 正式运行要带 --request-id <uuid>（用 dj.mjs uuid 生成并存下来；同一个键重发不会重复扣费，但也拿不回原产物）。\n");
+    return;
+  }
+  const requestId = requireSubmitRequestId(flags, "canvas run-text");
+  const body = { requestId, ...(ifVersion !== undefined ? { ifVersion } : {}) };
+  const quoteId = await autoDryRunQuoteId(ctx, flags, path, { requestId });
+  const res = await request(ctx, "POST", path, withQuoteId(body, quoteId));
+  const data = handle(ctx, res, (d) =>
+    [
+      `${d.written ? "已写回卡片" : "⚠️ 没写回卡片（钱已按次扣，产物在下面）"}${d.version ? `　画布版本 ${d.version}` : ""}`,
+      d.writeError ? `原因  ${d.writeError}` : "",
+      (d.staleNodeIds ?? []).length ? `下游标「待更新」：${d.staleNodeIds.join(", ")}` : "",
+      "",
+      d.content ?? "",
+    ]
+      .filter((x) => x !== "")
+      .join("\n"),
+  );
+  if (data && typeof res.envelope?.meta?.credits === "number") process.stderr.write(`dj: 本次扣 ${res.envelope.meta.credits} 积分。\n`);
+}
+
+/** 语义检索 / 相似图的结果（OpenAPI 2.70.0）：mode=text 时分数是字面命中分，与语义分不可比 */
+function renderAssetMatches(d) {
+  const items = d.items ?? [];
+  return [
+    d.mode ? `检索方式 ${d.mode === "semantic" ? "语义" : "字面（素材向量暂停用或向量化失败，已降级）"}` : "",
+    ...items.map(
+      (a) =>
+        `${a.assetId}　${a.mime ?? ""}` +
+        `${typeof a.score === "number" ? `　分 ${a.score.toFixed(3)}` : ""}${a.nearDuplicate ? "　近似重复" : ""}${a.match ? `　(${a.match})` : ""}` +
+        `${a.caption ? `\n    ${clip(a.caption, 80)}` : ""}`,
+    ),
+    items.length ? "" : "（没找到；刚上传 / 刚生成的素材要等自动打标完，可用 assets list 按时间兜底）",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 async function cmdWallet(ctx) {
@@ -3280,8 +3419,358 @@ async function cmdTasks(ctx, { flags }) {
     status: typeof flags.status === "string" ? flags.status : undefined,
     canvasId: typeof flags.canvas === "string" ? flags.canvas : undefined,
     requestId: typeof flags.request === "string" ? flags.request : undefined,
+    endUserId: ctx.endUser ?? undefined,
   });
   handle(ctx, await request(ctx, "GET", `/generations${query}`), pretty.tasks);
+}
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function monthFlag(flags) {
+  if (flags.month === undefined) return undefined;
+  if (typeof flags.month !== "string" || !MONTH_RE.test(flags.month)) fail("--month 要写成 YYYY-MM，例如 2026-11");
+  return flags.month;
+}
+
+const DAILY_FREE_LABEL = { available: "今天还能免费出 1 张", used: "今天的免费已用掉", unavailable: "不可用（功能关闭 / 账户不够格 / 价目不可用）" };
+
+/**
+ * `billing summary [--month YYYY-MM]` · `billing daily-free` · `billing export --month YYYY-MM [--out 文件]`
+ * 账单汇总与导出（OpenAPI 2.70.0，scope billing:read，只读不花钱）。
+ */
+async function cmdBilling(ctx, { positional, flags }) {
+  const sub = positional[0] ?? "summary";
+  if (sub === "summary") {
+    const summary = handle(ctx, await request(ctx, "GET", `/billing/summary${qs({ month: monthFlag(flags) })}`), (d) =>
+      [
+        `月份    ${d.month}`,
+        `已用    ${d.spent} 积分　退回 ${d.refunded} 积分`,
+        d.truncated ? `⚠️ 本月流水超过 ${d.rowCap} 行，汇总只统计了前 ${d.rowCap} 行` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+    if (summary && ctx.pretty) {
+      const free = await request(ctx, "GET", "/billing/daily-free");
+      const d = free.envelope?.ok ? free.envelope.data : null;
+      if (d) process.stdout.write(`今日免费 ${DAILY_FREE_LABEL[d.state] ?? d.state}${d.credits ? `（值 ${d.credits} 积分）` : ""}\n`);
+    }
+    return;
+  }
+  if (sub === "daily-free") {
+    handle(ctx, await request(ctx, "GET", "/billing/daily-free"), (d) =>
+      `今日免费 ${DAILY_FREE_LABEL[d.state] ?? d.state}${d.credits ? `（值 ${d.credits} 积分）` : ""}${d.claimed ? "　已到账（见 wallet 的「每日免费」池）" : ""}`,
+    );
+    return;
+  }
+  if (sub === "export") {
+    const month = monthFlag(flags);
+    if (!month) fail("dj.mjs billing export --month YYYY-MM [--out 文件.csv]");
+    // CSV 不走 request()（那里只认 JSON 信封），但超时口径要一致：总闸用同一个 --total-timeout，
+    // 读响应体也在同一个 signal 下，服务端卡住不会让命令无限挂着
+    const signal = AbortSignal.timeout(ctx.totalTimeoutMs);
+    const networkFail = (err) => {
+      const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+      process.stderr.write(
+        timedOut
+          ? `dj: 导出超时（总耗时超过 ${Math.round(ctx.totalTimeoutMs / 1000)}s），可加 --total-timeout <秒> 重试\n`
+          : `dj: 网络错误：${err instanceof Error ? err.message : String(err)}\n`,
+      );
+      process.exit(EXIT.network);
+    };
+    const res = await fetch(`${ctx.base}/api/v1/billing/ledger/export${qs({ month })}`, {
+      headers: requestHeaders(ctx, "text/csv, application/json"),
+      signal,
+    }).catch(networkFail);
+    const text = await res.text().catch(networkFail);
+    if (!res.ok || !(res.headers.get("content-type") ?? "").includes("text/csv")) {
+      let envelope = null;
+      try {
+        envelope = JSON.parse(text);
+      } catch {
+        process.stderr.write(`dj: 导出失败（HTTP ${res.status}），响应不是 JSON\n`);
+        process.exit(EXIT.network);
+      }
+      handle(ctx, { status: res.status, headers: res.headers, envelope });
+      return;
+    }
+    if (res.headers.get("x-rooyun-truncated") === "true") {
+      process.stderr.write("dj: ⚠️ 本月明细超过单月行数上限，导出被截断（只含前若干行）。\n");
+    }
+    if (typeof flags.out === "string") {
+      writeFileSync(flags.out, text, "utf8");
+      process.stderr.write(`dj: 已写入 ${flags.out}\n`);
+    } else {
+      process.stdout.write(text);
+    }
+    return;
+  }
+  fail(`未知子命令 billing ${sub}（可用：summary / daily-free / export）`);
+}
+
+// ---------------------------------------------------------------------------
+// 站内应用（OpenAPI 2.70.0 `/v1/apps`：目录 / 报价与开做 / 进度 / 重做）
+// ---------------------------------------------------------------------------
+
+const APP_UNAVAILABLE_LABEL = { coming_soon: "即将上线", disabled: "未开放" };
+
+function renderAppEntry(a) {
+  return [
+    `${a.available ? "✓" : "✗"} ${a.id}　${a.name}（${a.outputKind}${a.dailyFree ? "，可用每日免费" : ""}${a.requiresConsent ? "，要肖像授权" : ""}）`,
+    `    ${a.oneLine ?? ""}${a.inputs ? `　准备：${a.inputs}` : ""}`,
+    a.available ? "" : `    不可用：${APP_UNAVAILABLE_LABEL[a.unavailableReason] ?? a.unavailableReason}${a.unavailableMessage ? ` · ${a.unavailableMessage}` : ""}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function renderAppQuote(d) {
+  return [
+    `报价  合计 ${d.total} 积分，实付 ${d.credits} 积分${d.deductions?.dailyFree ? `（每日免费抵 ${d.deductions.dailyFree}）` : ""}　共 ${d.count} 格`,
+    ...(d.lineItems ?? []).map((l) => `  · 第 ${l.slot} 格 ${l.label ?? ""}　${l.credits} 积分`),
+    d.enough === false ? `余额不够：还差 ${d.shortBy}，按余额最多做 ${d.affordableCount} 格` : "余额够",
+    d.etaSeconds ? `预计  ${d.etaSeconds.min}–${d.etaSeconds.max} 秒（只是预期）` : "",
+    d.quoteId ? `凭证  ${d.quoteId}（15 分钟、一次性；参数与格要和报价时一字不差）` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function renderAppRun(d) {
+  return [
+    `run   ${d.runId}　应用 ${d.appId}　作品 ${d.workId ?? "-"}　${d.status ?? "已开做"}`,
+    `积分  冻结 ${d.heldCredits ?? 0}${typeof d.chargedCredits === "number" ? `　实扣 ${d.chargedCredits}` : ""}`,
+    ...(d.slots ?? []).map(
+      (x) =>
+        `  · 第 ${x.slot} 格 ${x.label ?? ""}　${x.status}${x.assetId ? `　${x.assetId}` : ""}` +
+        `${x.taskId ? `　task ${x.taskId}` : ""}${x.failure ? `　失败：${x.failure.message ?? x.failure.code}` : ""}`,
+    ),
+  ].join("\n");
+}
+
+/** `--slots 0,2` → [0, 2]；没给 = undefined（全部格） */
+function slotsFlag(flags, required) {
+  if (flags.slots === undefined) {
+    if (required) fail("要带 --slots <格号,格号>（取 apps status 里 failed / skipped 的格）");
+    return undefined;
+  }
+  const slots = String(flags.slots)
+    .split(",")
+    .map((x) => Number(x.trim()));
+  if (!slots.length || slots.some((n) => !Number.isInteger(n) || n < 0)) fail("--slots 写成从 0 起的格号，逗号分隔，例如 --slots 0,2");
+  return slots;
+}
+
+/** 正式提交须显式幂等键（与 generate / template-run create 同：花钱的提交不替用户现取，免得重试换键重复扣费） */
+function requireSubmitRequestId(flags, what) {
+  const requestId = typeof flags["request-id"] === "string" ? flags["request-id"].trim() : "";
+  if (!UUID_RE.test(requestId)) fail(`${what} 正式提交须带 --request-id <uuid>（幂等键）。用 \`dj.mjs uuid\` 生成一个并存下来，失败重试时原样复用。`);
+  return requestId;
+}
+
+function waitAppRun(ctx, flags, runId) {
+  return pollJob(ctx, flags, {
+    path: `/apps/runs/${encodeURIComponent(runId)}`,
+    renderer: renderAppRun,
+    isTerminal: (d) => d?.status === "done",
+    isSuccess: (d) => (d?.slots ?? []).every((x) => x.status === "succeeded"),
+    describe: (d) => `${(d?.slots ?? []).filter((x) => x.status === "succeeded").length}/${(d?.slots ?? []).length} 格完成`,
+    resumeCommand: `dj.mjs apps status ${runId} --wait`,
+  });
+}
+
+/**
+ * `apps list` · `apps get <appId>` · `apps run <appId> --params-json '{…}' [--slots] [--consent <id>] [--yes --request-id <uuid>]`
+ * `apps status <runId> [--wait]` · `apps retry <runId> --slots 1,3 [--yes --request-id <新 uuid>]`
+ * 站内一键应用：提示词与模型由站内拼好，调用方只给素材和少量选项；花钱的默认只报价。
+ */
+async function cmdApps(ctx, { positional, flags }) {
+  const sub = positional[0] ?? "list";
+  const rest = positional.slice(1);
+  if (sub === "list") {
+    handle(ctx, await request(ctx, "GET", "/apps"), (d) => (d.items ?? []).map(renderAppEntry).join("\n") || "（没有应用）");
+    return;
+  }
+  if (sub === "get") {
+    const appId = rest[0];
+    if (!appId) fail("dj.mjs apps get <appId>");
+    const res = await request(ctx, "GET", "/apps");
+    // 失败按原错误退出；成功不走 handle（它会把整份目录打到 stdout），只挑这一个应用
+    if (!res.envelope?.ok) handle(ctx, res);
+    const items = res.envelope.data?.items ?? [];
+    const app = items.find((a) => a.id === appId);
+    if (!app) fail(`没有应用 ${appId}（dj.mjs apps list 看全部）`);
+    process.stdout.write(`${ctx.pretty ? `${renderAppEntry(app)}\nparams：\n${JSON.stringify(app.paramsSchema, null, 2)}` : JSON.stringify(app)}\n`);
+    return;
+  }
+  if (sub === "run") {
+    const usage = "dj.mjs apps run <appId> --params-json '{…}' [--slots 0,2] [--consent <consentId>] [--yes --request-id <uuid>]";
+    const appId = rest[0];
+    if (!appId) fail(usage);
+    const params = buildParams(flags);
+    if (!params || typeof params !== "object") fail(`缺 --params-json（形状见 dj.mjs apps get ${appId} --pretty）：${usage}`);
+    const slots = slotsFlag(flags, false);
+    const body = {
+      params,
+      ...(slots ? { slots } : {}),
+      ...(typeof flags.consent === "string" ? { consentId: flags.consent } : {}),
+    };
+    const path = `/apps/${encodeURIComponent(appId)}/runs`;
+    if (quoteOnly(flags)) {
+      handle(ctx, await request(ctx, "POST", path, { ...body, dryRun: true }), renderAppQuote);
+      printQuoteNextStep(flags);
+      return;
+    }
+    const requestId = requireSubmitRequestId(flags, "apps run");
+    const quoteId = await autoDryRunQuoteId(ctx, flags, path, body);
+    const submitted = await request(ctx, "POST", path, withQuoteId({ ...body, requestId }, quoteId));
+    const data = handle(ctx, submitted, renderAppRun);
+    if (!data) return;
+    process.stderr.write(
+      `dj: ${submitted.envelope?.meta?.replayed ? "同一 --request-id 已开做过（未重复扣费）" : "已开做"} runId=${data.runId}；` +
+        `查进度 \`dj.mjs apps status ${data.runId} --wait\`，产物用 download.mjs 按 assetId 取\n`,
+    );
+    if (flags.wait) return waitAppRun(ctx, flags, data.runId);
+    return;
+  }
+  if (sub === "status") {
+    const runId = requireUuidArg(rest[0], "runId", "dj.mjs apps status <runId> [--wait]");
+    if (flags.wait) return waitAppRun(ctx, flags, runId);
+    handle(ctx, await request(ctx, "GET", `/apps/runs/${encodeURIComponent(runId)}`), renderAppRun);
+    return;
+  }
+  if (sub === "retry") {
+    const runId = requireUuidArg(rest[0], "runId", "dj.mjs apps retry <runId> --slots 1,3 [--yes --request-id <新 uuid>]");
+    const body = { slots: slotsFlag(flags, true) };
+    const path = `/apps/runs/${encodeURIComponent(runId)}/retry`;
+    if (quoteOnly(flags)) {
+      handle(ctx, await request(ctx, "POST", path, { ...body, dryRun: true }), renderAppQuote);
+      printQuoteNextStep(flags);
+      return;
+    }
+    const requestId = requireSubmitRequestId(flags, "apps retry（要用一个新的 uuid，不能与开做时相同）");
+    const quoteId = await autoDryRunQuoteId(ctx, flags, path, body);
+    const data = handle(ctx, await request(ctx, "POST", path, withQuoteId({ ...body, requestId }, quoteId)), renderAppRun);
+    if (data && flags.wait) return waitAppRun(ctx, flags, runId);
+    return;
+  }
+  fail(`未知子命令 apps ${sub}（可用：list / get / run / status / retry）`);
+}
+
+// ---------------------------------------------------------------------------
+// 项目记忆与只读目录（OpenAPI 2.70.0）
+// ---------------------------------------------------------------------------
+
+const MEMORY_KINDS = ["taboo", "character", "voice", "style", "rejected", "other"];
+const MEMORY_KIND_LABEL = { taboo: "禁忌", character: "角色设定", voice: "品牌口吻", style: "风格约定", rejected: "已否决", other: "其他" };
+
+function renderMemories(d) {
+  const items = d.items ?? [];
+  return [
+    `本作约定 ${items.length}/${d.maxItems ?? 30}`,
+    ...items.map((m) => `  ${m.id}　[${MEMORY_KIND_LABEL[m.kind] ?? m.kind}] ${m.content}${m.source === "agent" ? "（助手记的）" : ""}`),
+  ].join("\n");
+}
+
+function memoryKindFlag(flags) {
+  const kind = typeof flags.kind === "string" ? flags.kind : "other";
+  if (!MEMORY_KINDS.includes(kind)) fail(`--kind 只能是：${MEMORY_KINDS.join(" / ")}`);
+  return kind;
+}
+
+/**
+ * `memories list <projectId>` · `memories add <projectId> "<内容>" [--kind taboo|character|voice|style|rejected|other]`
+ * `memories edit <projectId> <memoryId> "<内容>" [--kind …]` · `memories rm <projectId> <memoryId>`
+ * 项目的「本作约定」：创作助手与平台 LLM 在这个项目里都会遵守（每项目最多 30 条，每条 ≤200 字）。
+ */
+async function cmdMemories(ctx, { positional, flags }) {
+  const [sub = "list", projectId, ...rest] = positional;
+  const usage = 'dj.mjs memories list|add|edit|rm <projectId> …';
+  if (typeof projectId !== "string" || !projectId) fail(usage);
+  const base = `/projects/${encodeURIComponent(projectId)}/memories`;
+  if (sub === "list") {
+    handle(ctx, await request(ctx, "GET", base), renderMemories);
+    return;
+  }
+  if (sub === "add") {
+    const content = rest.join(" ").trim();
+    if (!content) fail('dj.mjs memories add <projectId> "<内容>" [--kind …]');
+    const res = await request(ctx, "POST", base, { items: [{ kind: memoryKindFlag(flags), content }], source: "user" });
+    const data = handle(ctx, res, renderMemories);
+    if (data && res.envelope?.meta?.added === 0) process.stderr.write("dj: 同类同文的约定已存在，没有重复记。\n");
+    return;
+  }
+  if (sub === "edit") {
+    const [memoryId, ...words] = rest;
+    const content = words.join(" ").trim();
+    if (!memoryId || !content) fail('dj.mjs memories edit <projectId> <memoryId> "<内容>" [--kind …]');
+    handle(ctx, await request(ctx, "PATCH", `${base}/${encodeURIComponent(memoryId)}`, { kind: memoryKindFlag(flags), content }), renderMemories);
+    return;
+  }
+  if (sub === "rm") {
+    const memoryId = rest[0];
+    if (!memoryId) fail("dj.mjs memories rm <projectId> <memoryId>");
+    handle(ctx, await request(ctx, "DELETE", `${base}/${encodeURIComponent(memoryId)}`), renderMemories);
+    return;
+  }
+  fail(`未知子命令 memories ${sub}（可用：list / add / edit / rm）`);
+}
+
+/** `styles [--kind image|video]`：站内风格选择器同一份上架风格，`prompt` 片段拼进生成提示词即可套用 */
+async function cmdStyles(ctx, { flags }) {
+  if (flags.kind !== undefined && !["image", "video"].includes(flags.kind)) fail("--kind 只能是 image / video");
+  handle(ctx, await request(ctx, "GET", `/styles${qs({ kind: typeof flags.kind === "string" ? flags.kind : undefined })}`), (d) =>
+    (d.styles ?? []).map((x) => `${x.slug}　[${x.kind}·${x.categoryLabel ?? x.category}] ${x.name}\n    ${clip(x.prompt, 100)}`).join("\n") || "（没有风格）",
+  );
+}
+
+/** `emotions`：配音情绪标签词表（台词里写【tag】时用） */
+async function cmdEmotions(ctx) {
+  handle(ctx, await request(ctx, "GET", "/emotions"), (d) =>
+    (d.emotions ?? d.items ?? []).map((x) => `【${x.tag}】 ${x.emotion ?? ""}${x.note ? `　${x.note}` : ""}`).join("\n") || "（没有情绪标签）",
+  );
+}
+
+const NOTIFICATION_GROUPS = ["all", "system", "ticket", "announcement"];
+
+function unreadLine(u) {
+  if (!u) return "";
+  const g = u.byGroup ?? {};
+  return `未读 ${u.total}（系统 ${g.system ?? 0}｜工单 ${g.ticket ?? 0}｜公告 ${g.announcement ?? 0}）`;
+}
+
+/** `notifications [list] [--unread] [--group …] [--limit N] [--offset N]` · `notifications read <id…> | --all` */
+async function cmdNotifications(ctx, { positional, flags }) {
+  const sub = positional[0] ?? "list";
+  if (sub === "list") {
+    if (flags.group !== undefined && !NOTIFICATION_GROUPS.includes(flags.group)) fail(`--group 只能是：${NOTIFICATION_GROUPS.join(" / ")}`);
+    const query = qs({
+      limit: intFlag(flags, "limit", undefined),
+      offset: intFlag(flags, "offset", undefined),
+      group: typeof flags.group === "string" ? flags.group : undefined,
+      unreadOnly: flags.unread ? "true" : undefined,
+    });
+    handle(ctx, await request(ctx, "GET", `/notifications${query}`), (d) =>
+      [
+        unreadLine(d.unread),
+        ...(d.items ?? []).map((n) => `${n.read ? "  " : "● "}${n.sortAt}　[${n.group}] ${n.title}　${n.id}${n.body ? `\n    ${clip(n.body, 120)}` : ""}`),
+        (d.items ?? []).length ? "" : "（没有消息）",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+    return;
+  }
+  if (sub === "read") {
+    const ids = positional.slice(1);
+    if (!flags.all && ids.length === 0) fail("dj.mjs notifications read <id…> | --all");
+    if (flags.all && ids.length) fail("--all 与指定 id 只能二选一");
+    handle(ctx, await request(ctx, "POST", "/notifications/read", flags.all ? { all: true } : { ids }), (d) =>
+      [`已标已读 ${d.marked ?? "全部"}`, unreadLine(d.unread)].filter(Boolean).join("\n"),
+    );
+    return;
+  }
+  fail(`未知子命令 notifications ${sub}（可用：list / read）`);
 }
 
 async function cmdLedger(ctx, { flags }) {
@@ -3478,6 +3967,7 @@ async function cmdChats(ctx, { flags }) {
     agentId: typeof flags.agent === "string" ? flags.agent : undefined,
     limit: intFlag(flags, "limit", undefined),
     offset: intFlag(flags, "offset", undefined),
+    endUserId: ctx.endUser ?? undefined,
   });
   handle(ctx, await request(ctx, "GET", `/conversations${query}`), pretty.chats);
 }
@@ -3810,6 +4300,13 @@ async function printBriefMarkdown(ctx, path) {
  */
 async function cmdCopy(ctx, { positional, flags }) {
   const sub = positional[0];
+  if (sub === "sets") {
+    handle(ctx, await request(ctx, "GET", "/copy/sets"), (d) =>
+      (d.sets ?? d.items ?? []).map((x) => `${x.id}　${x.name}　垂类 ${x.vertical ?? "-"}　${x.scope ?? ""}`).join("\n") ||
+      "（没有语料集；后端读取失败时也会是空列表，可稍后重试）",
+    );
+    return;
+  }
 
   if (sub === "search" || sub === undefined) {
     const query = qs({
@@ -4133,10 +4630,14 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
 环境变量（可选；设了就优先于本机凭据文件）：
   ROOYUN_API_TOKEN   个人访问令牌。只从环境读，永不打印。旧名 DUANJU_API_TOKEN 仍然可用。
   ROOYUN_API_BASE    站点地址，默认 ${DEFAULT_BASE}（旧名 DUANJU_API_BASE 仍然可用）
+  ROOYUN_END_USER    终端用户标记（同 --end-user），共用一个账号服务多个用户时用
 
 全局选项：
   --base <url>       覆盖站点地址（本地开发：http://127.0.0.1:3000）
   --pretty           人类可读输出（默认输出原始 JSON 信封，便于机器解析）
+  --end-user <id>    终端用户标记：每个请求带 X-RooYun-End-User（你方的不透明用户编号，1–64 位字母数字 _ . : -）。
+                     生成 / 换人 / 模板作业 / 委托 run / 新会话会记下它；tasks / chats / template-run list 同时按它过滤。
+                     只是标记，不是权限，不影响计费与限额
   --request-timeout <秒>  单次请求的**空闲**超时（多久没收到字节算死），默认 ${DEFAULT_IDLE_TIMEOUT_MS / 1000}
   --total-timeout <秒>    单次请求的总超时，默认 ${DEFAULT_TOTAL_TIMEOUT_MS / 1000}（拆分镜最慢可达 15 分钟）
   --help             本帮助
@@ -4328,6 +4829,10 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
   run 归属账号：同账号的其他令牌也能查询 / 插话 / 批准 / 取消它。
   agent-run start <canvasId> "<要助手做的事>" [--auto-generate] [--dry-run | --yes]
                   [--request-id <uuid>] [--quote-id <id>] [--wait] [--timeout <秒>]
+  agent-run start --quick-film "<一句话描述成片>" [--auto-generate] [--dry-run | --yes] [--wait]
+                                        一句话出片（不用建画布，服务端建隐藏画布）：助手先出「确认创作简报」，
+                                        再出「确认开工」（整份成片计划的最多花费），都要用户本人批准；
+                                        要真出片必须 --auto-generate 且令牌有 generate
                                         委托一件事（不带 --yes 只报价首轮模型费上限）。
                                         缺省只出计划、搭卡，不批准任何生成；--auto-generate 才允许生成
                                         （仍逐项批准）。幂等键缺省现取一个，重试原样带上
@@ -4344,7 +4849,13 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
                                         插话（起一轮，扣模型费，不带 --yes 只报价）。助手空闲时立即起轮并
                                         **作废**未处理的待批项；在跑时排队到本轮结束。--auto-generate 只升不降。
                                         幂等键缺省现取一个，重试原样带上不会重复注入；插话报错 = 这句没注入
-  agent-run cancel <runId>              软取消：在跑的一轮跑完即止，之后不再起轮；已批准提交的生成照常结算
+  agent-run plan <runId> <动作> [--node <nodeId>] [--yes] [--approved-credits N --quote-id <id>]
+                                        计划停下或有段等用户决定时执行一个计划动作（取自 get 里列出的「可做的计划动作」）：
+                                        continue 提额继续（不带 --yes 只报价；--yes 必须带用户确认过的 --approved-credits）
+                                        retry 重做没做成的｜reconfirm 重新确认｜review_continue 设定图看过继续
+                                        accept_segment --node 这一段就用这版｜redo_segment --node 重做这一段（直接扣钱，要 --yes）
+                                        cancel 只停计划（run 仍可继续对话）
+  agent-run cancel <runId>              软取消：在跑的一轮跑完即止，之后不再起轮，并停掉计划；已提交的生成照常结算
 
   —— 用模板出片（看模板需 templates:read；报价 / 建作业 / 取消 / 转正需 generate；查作业需 tasks:read；
      **建作业扣积分**，默认只报价）——
@@ -4425,6 +4936,53 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
   assets list [--project <projectId>] [--mime image|video|audio] [--limit N] [--offset N]
   assets get <assetId>                  单条资产元数据
   wallet                                钱包余额与冻结
+  —— 画布安全（看活动流需 projects:read；撤回需 canvas:write；运行文本卡需 llm + canvas:write，**扣积分**）——
+  canvas activity <canvasId> [--limit N]
+                                        令牌 / 创作助手对这张画布的写入（↺ = 24 小时内可撤回）
+  canvas revert <canvasId> <activityId> 撤回一条外部写入（写入后被用户手改过的卡受保护、跳过并列出）
+  canvas run-text <canvasId> <nodeId> [--if-version N] [--yes --request-id <uuid>]
+                                        运行生成型文本卡（按卡上的生成指令 + 上游现采，写回卡片；按次扣费）。
+                                        不带 --yes 只报价；同一 --request-id 重发不重复扣费，但拿不回原产物（409 request_replayed）
+  agent-run revert <runId> [--turn <wrun_…>]
+                                        撤回委托 run 最近一轮对画布的写入（只能撤最近一轮、且这轮已结束）
+
+  —— 项目记忆与目录 ——
+  memories list <projectId>             项目的「本作约定」（助手与平台 LLM 都遵守；projects:read）
+  memories add <projectId> "<内容>" [--kind taboo|character|voice|style|rejected|other]
+  memories edit <projectId> <memoryId> "<内容>" [--kind …]
+  memories rm <projectId> <memoryId>    写操作需 canvas:write；每项目最多 30 条、每条 ≤200 字
+  styles [--kind image|video]           上架风格（prompt 片段拼进提示词即可套用；任何令牌）
+  emotions                              配音情绪标签词表（台词里写【tag】用；任何令牌）
+  copy sets                             文案库语料集（id 填 copy search --set，vertical 填 --vertical；copy:read）
+  assets search "<描述>" [--kind image|video|audio] [--limit N]
+                                        在自己的素材里按描述找（assets:read）；向量停用时自动降级为字面检索
+  assets similar <assetId> [--kind …] [--limit N]
+                                        语义相近 / 近似重复的素材
+  adapt list [--active] [--novel <novelId>] [--limit N]
+                                        改编作业列表（llm）
+  adapt pause|resume|retry|cancel <adaptationId> [--yes]
+                                        控制改编作业。resume / retry 会接着扣费（不超过建作业时确认的上限）：
+                                        不带 --yes 只打出剩余最多还会花多少，用户确认后加 --yes
+
+  —— 站内一键应用（目录任何令牌可看；开做 / 重做需 generate，**扣积分**，默认只报价；查进度需 tasks:read）——
+  商品换场景、换装、白底主图、老照片修复、扩图、抠图、高清、随手出图、图生视频、配音、写歌、音效、封面：
+  提示词与模型站内拼好，你只给素材 assetId 和少量选项。要自己写提示词 / 挑模型用 generate。
+  apps list                             应用目录（✓ 可用 / ✗ 不可用及原因）
+  apps get <appId>                      单个应用的 params JSON Schema（--pretty 看人读版）
+  apps run <appId> --params-json '{…}' [--slots 0,2] [--consent <consentId>] [--yes --request-id <uuid>] [--wait]
+                                        不带 --yes 只报价（credits = 扣掉每日免费后实付）；--yes 自动先报价取凭证再开做。
+                                        换装要肖像授权 consentId（用户本人在网页端确认，dj 不替用户授权）
+  apps status <runId> [--wait]          每格状态与产物 assetId
+  apps retry <runId> --slots 1,3 [--yes --request-id <新 uuid>]
+                                        重做 failed（实扣 0）/ skipped 的格；同样先报价再确认
+
+  billing summary [--month YYYY-MM]     本月（或指定月）已用 / 退回；--pretty 顺带显示今日免费（billing:read，免费）
+  billing daily-free                    今日免费一张图的状态（只查询；免费那张由站内生成时自动领）
+  billing export --month YYYY-MM [--out 文件.csv]
+                                        导出某月明细 CSV（不写 --out 就打到 stdout；被截断时 stderr 警告）
+  notifications [--unread] [--group all|system|ticket|announcement] [--limit N] [--offset N]
+                                        站内消息与未读数（billing:read：正文含充值 / 退款金额）
+  notifications read <id…> | --all      标已读（一次最多 100 个 id）
   ledger [--token-id self] [--limit N] [--offset N]
                                         账单流水；--token-id self 只看当前这枚令牌
 
@@ -6055,8 +6613,62 @@ function afterAdaptation(ctx, flags, d) {
  * `adapt <小说文件|-> [--title] [--episode-sec 60|90|120] [--density …] [--genre-guide id] [--dry-run|--yes] [--request-id] [--wait]`
  * `adapt get <adaptationId> [--wait] [--out dir]`
  */
+const ADAPT_ACTIONS = ["pause", "resume", "retry", "cancel"];
+/** 会接着扣费的控制动作：CLI 要求 --yes */
+const ADAPT_SPENDING_ACTIONS = new Set(["resume", "retry"]);
+
+/** 不带 --yes 时的说明：剩余最多还会花多少、当前状态，以及确认后的命令（不发控制请求） */
+function printAdaptSpendNotice(id, action, job) {
+  const max = Number(job?.maxCredits);
+  const charged = Number(job?.chargedCredits ?? 0);
+  const remaining = Number.isFinite(max) ? Math.max(0, max - charged) : null;
+  process.stderr.write(
+    `dj: ${action === "resume" ? "继续" : "重试"}会接着扣费（本次未执行）。作业 ${id} 当前 ${job?.status ?? "?"}` +
+      `${job?.pausedReason ? `（${job.pausedReason}）` : ""}；` +
+      `${remaining === null ? "读不到剩余上限" : `剩余最多还会花 ${remaining} 积分（上限 ${max}，已扣 ${charged}）`}。\n` +
+      (job?.pausedReason === "user" ? "dj: ⚠️ 这个作业是被手动暂停的（可能是用户在网页端停的），先确认用户要继续。\n" : "") +
+      `dj: 把上面的金额告诉用户，确认后再运行：dj.mjs adapt ${action} ${id} --yes\n`,
+  );
+}
+
 async function cmdAdapt(ctx, { positional, flags }) {
   if (positional[0] === "get") return cmdAdaptGet(ctx, positional.slice(1), flags);
+  if (positional[0] === "list") {
+    const query = qs({
+      limit: intFlag(flags, "limit", undefined),
+      offset: intFlag(flags, "offset", undefined),
+      active: flags.active ? "true" : undefined,
+      novelId: typeof flags.novel === "string" ? flags.novel : undefined,
+    });
+    handle(ctx, await request(ctx, "GET", `/adaptations${query}`), (d) =>
+      (d.items ?? [])
+        .map(
+          (j) =>
+            `${j.adaptationId}　${j.status}${j.pausedReason ? `（${j.pausedReason}）` : ""}` +
+            `　批 ${j.progress?.batchesDone ?? 0}/${j.progress?.batchesTotal ?? "?"}　${j.createdAt}`,
+        )
+        .join("\n") || "（没有改编作业）",
+    );
+    return;
+  }
+  if (ADAPT_ACTIONS.includes(positional[0])) {
+    const action = positional[0];
+    const id = positional[1];
+    if (typeof id !== "string" || !id) fail(`dj.mjs adapt ${action} <adaptationId>${ADAPT_SPENDING_ACTIONS.has(action) ? " [--yes]" : ""}`);
+    // resume / retry 会接着扣费（不超过建作业时批准的 maxCredits，服务端逐批硬闸）。服务端不另报价，
+    // 所以 CLI 这道闸更要紧：不带 --yes 只打出剩余上限并退出——它还能继续用户在网页端手动暂停的作业
+    if (ADAPT_SPENDING_ACTIONS.has(action) && !flags.yes) {
+      const res = await request(ctx, "GET", `/adaptations/${encodeURIComponent(id)}`);
+      if (!res.envelope?.ok) handle(ctx, res); // 失败按原错误退出
+      printAdaptSpendNotice(id, action, res.envelope.data);
+      return;
+    }
+    const data = handle(ctx, await request(ctx, "POST", `/adaptations/${encodeURIComponent(id)}/${action}`, {}), prettyJobs.adaptation);
+    if (data && (action === "resume" || action === "retry")) {
+      process.stderr.write(`dj: 已${action === "resume" ? "继续" : "重试"}；会接着扣费，最多到建作业时确认的上限。查进度 \`dj.mjs adapt get ${id} --wait\`\n`);
+    }
+    return;
+  }
   const text = await readTextArg(positional[0], "小说正文", "dj.mjs adapt <小说txt文件>（或 - 从 stdin 读）");
   let episodeSec;
   if (flags["episode-sec"] !== undefined) {
@@ -6118,6 +6730,8 @@ function waitAdaptation(ctx, flags, id) {
 /** run 停下等人的状态：awaiting_approval 等用户逐项确认，其余是终态 */
 const AGENT_RUN_STOP_STATUSES = new Set(["awaiting_approval", "completed", "failed", "cancelled"]);
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+/** 一句话出片（OpenAPI 2.66.0）：不传 canvasId，服务端自动建一张隐藏画布 */
+const QUICK_FILM_AGENT = "quick-film";
 
 /** 一条待批项 → 人读的几行（报价 = 动作本身 + 批准后续跑一轮的模型费上限） */
 function agentActionLines(a) {
@@ -6135,20 +6749,50 @@ function agentActionLines(a) {
   ].filter(Boolean);
 }
 
+const PLAN_STATE_LABEL = { proposed: "已出计划，未开工", running: "在做", stopped: "停下了", done: "做完了" };
+
+/** 计划现况（一句话出片的成片计划 / 画布助手的整批分镜生成，2.66.0 起）→ 人读几行 */
+function agentPlanLines(plan) {
+  if (!plan) return [];
+  const money =
+    plan.budget === null || plan.budget === undefined
+      ? `已花 ${plan.spent ?? 0}`
+      : `额度 ${plan.budget}｜已花 ${plan.spent ?? 0}｜剩 ${plan.remaining ?? "-"}`;
+  const segments = plan.segments ?? [];
+  const actions = plan.actions ?? [];
+  return [
+    `计划   ${plan.planId}　${PLAN_STATE_LABEL[plan.state] ?? plan.state}${plan.stopReason ? `（${plan.stopReason}）` : ""}　${money}`,
+    plan.detail ? `       ${plan.detail}` : "",
+    plan.shortfall ? `       还差约 ${plan.shortfall} 积分` : "",
+    (plan.assets ?? []).length ? `设定图 ${plan.assets.map((a) => `${a.title}:${a.assetId ?? "未出"}`).join("　")}` : "",
+    segments.length ? `分段   ${segments.map((s) => `#${s.no} ${s.state}${s.assetId ? ` ${s.assetId}` : ""}`).join("　")}` : "",
+    plan.film ? `成片   ${plan.film.assetId}（download.mjs --asset ${plan.film.assetId} 或 GET /v1/assets/{id}/download）` : "",
+    actions.length ? `可做的计划动作（agent-run plan <runId> <动作> …）` : "",
+    ...actions.map(
+      (a) =>
+        `  · ${a.type}${a.segmentNo ? `　第 ${a.segmentNo} 段` : ""}${a.nodeId ? `　--node ${a.nodeId}` : ""}` +
+        `　${a.credits ? `${a.credits} 积分` : "不另花钱"}${a.needsQuote ? "（要先报价、用户确认）" : ""}`,
+    ),
+  ].filter(Boolean);
+}
+
 function renderAgentRun(d) {
   const spent = d.spentCredits
     ? `${d.spentCredits.total} 积分（生成 ${d.spentCredits.generation}｜对话 ${d.spentCredits.conversation}）`
     : "-";
   return [
-    `run    ${d.runId}　画布 ${d.canvasId}　Agent ${d.agentId}`,
+    `run    ${d.runId}　画布 ${d.canvasId}${d.agentId === QUICK_FILM_AGENT ? "（一句话出片的隐藏画布）" : ""}　Agent ${d.agentId}`,
+    d.endUserId ? `终端用户 ${d.endUserId}` : "",
     `状态   ${d.status}${d.finishing ? "（已取消，在跑的一轮跑完即止）" : ""}　${d.autoGenerate ? "允许生成（逐项批准）" : "只出计划"}　已起 ${d.turns} 轮`,
     `已花   ${spent}`,
     d.steerQueued ? `插话   排队 ${d.steerQueued} 条（本轮结束后注入）` : "",
     d.lastError ? `错误   ${d.lastError}` : "",
     (d.recentSteps ?? []).length ? `步骤   ${d.recentSteps.map((s) => `${s.tool}:${s.state}`).join("　")}` : "",
     d.reply ? `回复\n${d.reply}` : "",
+    d.question ? `提问   ${d.question.text}${(d.question.options ?? []).length ? `\n       选项：${d.question.options.join(" / ")}` : ""}` : "",
     (d.pendingActions ?? []).length ? `待批项（${d.pendingActions.length}）` : "",
     ...(d.pendingActions ?? []).flatMap(agentActionLines),
+    ...agentPlanLines(d.plan),
     d.statusUrl ? `查询   ${d.statusUrl}` : "",
   ]
     .filter(Boolean)
@@ -6195,7 +6839,8 @@ function waitAgentRun(ctx, flags, runId) {
   return pollJob(ctx, flags, {
     path: `/agent-runs/${encodeURIComponent(runId)}`,
     renderer: renderAgentRun,
-    isTerminal: (d) => AGENT_RUN_STOP_STATUSES.has(d?.status),
+    // 计划开工后 run 可能已 completed，但服务端还在一步步做：plan.state 为 running / proposed 之外的终态才停
+    isTerminal: (d) => AGENT_RUN_STOP_STATUSES.has(d?.status) && d?.plan?.state !== "running",
     // 停在待批不算失败（退出码 0）；failed / cancelled 退出码 7
     isSuccess: (d) => d?.status === "completed" || d?.status === "awaiting_approval",
     describe: (d) => {
@@ -6220,18 +6865,31 @@ function requireRunId(positional, usage) {
   return runId;
 }
 
-/** `agent-run start <canvasId> "<目标>" [--auto-generate] [--dry-run | --yes] [--request-id <uuid>] [--quote-id] [--wait]` */
+/**
+ * `agent-run start <canvasId> "<目标>" [--auto-generate] [--dry-run | --yes] [--request-id <uuid>] [--quote-id] [--wait]`
+ * `agent-run start --quick-film "<一句话>" …`：一句话出片，不传画布（服务端建隐藏画布）
+ */
 async function agentRunStart(ctx, positional, flags) {
-  const usage = 'dj.mjs agent-run start <canvasId> "<要创作助手做的事>" [--auto-generate] [--yes]';
-  const canvasId = positional[0];
-  if (typeof canvasId !== "string" || !UUID_RE.test(canvasId)) fail(`需要 canvasId（uuid）：${usage}`);
-  const instruction = await agentRunText(positional.slice(1), "目标描述", usage);
+  const quickFilm = Boolean(flags["quick-film"]) || flags.agent === QUICK_FILM_AGENT;
+  const usage = quickFilm
+    ? 'dj.mjs agent-run start --quick-film "<一句话描述要的成片>" [--auto-generate] [--yes]'
+    : 'dj.mjs agent-run start <canvasId> "<要创作助手做的事>" [--auto-generate] [--yes]';
+  if (quickFilm && typeof flags.agent === "string" && flags.agent !== QUICK_FILM_AGENT) {
+    fail(`--quick-film 与 --agent ${flags.agent} 冲突：一句话出片固定用 ${QUICK_FILM_AGENT}`);
+  }
+  const canvasId = quickFilm ? null : positional[0];
+  if (!quickFilm && (typeof canvasId !== "string" || !UUID_RE.test(canvasId))) {
+    fail(`需要 canvasId（uuid）：${usage}\n  不想建画布、一句话出成片：dj.mjs agent-run start --quick-film "<一句话>"`);
+  }
+  // `--quick-film "<一句话>"`：参数解析器把紧跟的文字当成 --quick-film 的值，这里拼回句首
+  const quickFilmLead = typeof flags["quick-film"] === "string" ? [flags["quick-film"]] : [];
+  const instruction = await agentRunText(quickFilm ? [...quickFilmLead, ...positional] : positional.slice(1), "目标描述", usage);
   const { requestId, generated } = jobRequestId(flags);
   if (!UUID_RE.test(requestId)) fail(`--request-id 必须是 uuid（用 dj.mjs uuid 生成），收到：${requestId}`);
   const body = {
-    canvasId,
+    ...(canvasId ? { canvasId } : {}),
     instruction,
-    ...(typeof flags.agent === "string" ? { agentId: flags.agent } : {}),
+    ...(quickFilm ? { agentId: QUICK_FILM_AGENT } : typeof flags.agent === "string" ? { agentId: flags.agent } : {}),
     ...(flags["auto-generate"] ? { autoGenerate: true } : {}),
     requestId,
   };
@@ -6308,8 +6966,90 @@ async function agentRunSteer(ctx, positional, flags) {
   afterAgentRun(ctx, data);
 }
 
+/** 计划动作（OpenAPI 2.67.0 `POST /v1/agent-runs/{id}/plan-actions`）的取值与是否要带 --node */
+const PLAN_ACTIONS = ["continue", "retry", "reconfirm", "review_continue", "accept_segment", "redo_segment", "cancel"];
+const PLAN_ACTIONS_NEED_NODE = new Set(["accept_segment", "redo_segment"]);
+
+/** 先 GET 拿当前计划的 planId；计划不在（线程里没出过计划）就退出并说明 */
+async function currentPlanId(ctx, runId) {
+  const res = await request(ctx, "GET", `/agent-runs/${encodeURIComponent(runId)}`);
+  const plan = res.envelope?.data?.plan;
+  if (!res.envelope?.ok) handle(ctx, res, renderAgentRun);
+  if (!plan?.planId) fail(`run ${runId} 还没有计划（plan 缺席）：先 agent-run get 看助手在等什么`);
+  return plan.planId;
+}
+
 /**
- * 委托画布创作助手：`start` / `get` / `approve` / `reject` / `steer` / `cancel`。
+ * `agent-run plan <runId> <动作> [--node <nodeId>] [--plan-id <id>] [--dry-run | --yes] [--approved-credits N --quote-id <id>]`
+ *
+ * 计划停下 / 有段等用户决定时，按 `plan.actions` 执行一个动作。
+ * - `continue`（提额继续）**会增加授权**：不带 --yes 只报价；带 --yes 时必须显式 --approved-credits 与 --quote-id
+ *   （都取自用户看过的那次报价）——dj 不替用户自己去报价再提交，免得用户没看到新额度就被提额。
+ * - `redo_segment` 从剩余授权里直接扣（金额见 plan.actions[].credits），同样要求 --yes。
+ * - 其余动作在已批准的额度内或不花钱。
+ */
+async function agentRunPlan(ctx, positional, flags) {
+  const usage = "dj.mjs agent-run plan <runId> <continue|retry|reconfirm|review_continue|accept_segment|redo_segment|cancel> [--node <nodeId>] [--yes]";
+  const runId = requireRunId(positional, usage);
+  const action = positional[1];
+  if (!PLAN_ACTIONS.includes(action)) fail(`动作只能是：${PLAN_ACTIONS.join(" / ")}：${usage}`);
+  const nodeId = typeof flags.node === "string" ? flags.node.trim() : "";
+  if (PLAN_ACTIONS_NEED_NODE.has(action) && !nodeId) fail(`${action} 要带 --node <nodeId>（取 agent-run get 里该动作给的 nodeId）`);
+  const planId = typeof flags["plan-id"] === "string" ? flags["plan-id"] : await currentPlanId(ctx, runId);
+  const path = `/agent-runs/${encodeURIComponent(runId)}/plan-actions`;
+  const base = { planId, action, ...(PLAN_ACTIONS_NEED_NODE.has(action) ? { nodeId } : {}) };
+
+  if (action === "continue") {
+    if (!flags.yes) {
+      const data = handle(ctx, await request(ctx, "POST", path, { ...base, dryRun: true }), (d) =>
+        [
+          `提额报价  追加授权 ${d.credits} 积分 → 额度升到 ${d.approvedCredits}（原额度 ${d.budget}，已花 ${d.spent}）`,
+          `余额      ${d.balance}`,
+          d.quoteId ? `凭证      ${d.quoteId}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
+      if (data) {
+        process.stderr.write(
+          "dj: 以上是提额报价（未执行、未扣费）。把追加金额告诉用户，**用户本人确认后**再运行：\n" +
+            `    dj.mjs agent-run plan ${runId} continue --yes --approved-credits ${data.approvedCredits}${data.quoteId ? ` --quote-id ${data.quoteId}` : ""}\n`,
+        );
+      }
+      return;
+    }
+    const approved = Number(flags["approved-credits"]);
+    if (!Number.isFinite(approved) || approved <= 0) {
+      fail("提额继续必须显式带 --approved-credits <用户确认过的那次报价里的 approvedCredits>（先不带 --yes 跑一次拿报价）");
+    }
+    const quoteId = typeof flags["quote-id"] === "string" ? flags["quote-id"].trim() : "";
+    const data = handle(
+      ctx,
+      await request(ctx, "POST", path, { ...base, approvedCredits: approved, ...(quoteId ? { quoteId } : {}) }),
+      renderAgentRun,
+    );
+    if (data) process.stderr.write(`dj: 已提额并接着做；查进度 \`dj.mjs agent-run get ${runId} --wait\`\n`);
+    return;
+  }
+
+  if (action === "redo_segment" && !flags.yes) {
+    fail(
+      "重做这一段会从剩余授权里直接扣钱（金额见 agent-run get 里该动作的 credits）。" +
+        `用户确认后加 --yes：dj.mjs agent-run plan ${runId} redo_segment --node ${nodeId} --yes`,
+    );
+  }
+  const res = await request(ctx, "POST", path, base);
+  const data = handle(ctx, res, renderAgentRun);
+  const meta = res.envelope?.meta ?? {};
+  if (data) {
+    if (typeof meta.credits === "number" && meta.credits > 0) process.stderr.write(`dj: 本次直接花掉 ${meta.credits} 积分。\n`);
+    if (meta.replayed) process.stderr.write("dj: 同一次重做之前已受理，没有重复扣费。\n");
+    if (meta.launched) process.stderr.write(`dj: 已拉起服务端接着做；查进度 \`dj.mjs agent-run get ${runId} --wait\`\n`);
+  }
+}
+
+/**
+ * 委托画布创作助手：`start` / `get` / `approve` / `reject` / `steer` / `plan` / `cancel`。
  * 复杂多步任务交给助手在画布上做；花钱的每一步都停在 awaiting_approval，等用户本人逐项确认。
  */
 async function cmdAgentRun(ctx, { positional, flags }) {
@@ -6318,6 +7058,16 @@ async function cmdAgentRun(ctx, { positional, flags }) {
   if (sub === "start") return agentRunStart(ctx, rest, flags);
   if (sub === "approve" || sub === "reject") return agentRunDecide(ctx, sub, rest, flags);
   if (sub === "steer") return agentRunSteer(ctx, rest, flags);
+  if (sub === "plan") return agentRunPlan(ctx, rest, flags);
+  if (sub === "revert") {
+    // 撤回这个 run 最近一轮对画布的写入（必须是本 run 起的、已结束的最近一轮；用户手改过的卡受保护）
+    const runId = requireRunId(rest, "dj.mjs agent-run revert <runId> [--turn <wrun_…>]");
+    const body = typeof flags.turn === "string" ? { turnRunId: flags.turn } : {};
+    handle(ctx, await request(ctx, "POST", `/agent-runs/${encodeURIComponent(runId)}/revert`, body), (d) =>
+      `已撤回第 ${d.turnRunId} 轮 → 画布 ${d.canvasId} 版本 ${d.version}　还原 ${(d.revertedNodeIds ?? []).length} 张卡`,
+    );
+    return;
+  }
   if (sub === "get") {
     const runId = requireRunId(rest, "dj.mjs agent-run get <runId> [--wait]");
     if (flags.wait) return waitAgentRun(ctx, flags, runId);
@@ -6331,7 +7081,7 @@ async function cmdAgentRun(ctx, { positional, flags }) {
     afterAgentRun(ctx, data);
     return;
   }
-  fail(`未知子命令 agent-run ${sub ?? ""}（可用：start / get / approve / reject / steer / cancel）`);
+  fail(`未知子命令 agent-run ${sub ?? ""}（可用：start / get / approve / reject / steer / plan / revert / cancel）`);
 }
 
 // ---------------------------------------------------------------------------
@@ -6617,6 +7367,7 @@ async function cmdTemplateRun(ctx, { positional, flags }) {
       if (typeof flags.template !== "string") fail("--template 需要一个模板 id：dj.mjs template-run list --template <templateId>");
       query.set("templateId", requireUuidArg(flags.template, "--template", "dj.mjs template-run list [--template <templateId>]"));
     }
+    if (ctx.endUser) query.set("endUserId", ctx.endUser);
     handle(ctx, await request(ctx, "GET", `/template-runs?${query.toString()}`), (d) => (d.items ?? []).map(prettyTemplates.run).join("\n\n") || "（没有作业）");
     return;
   }
@@ -6677,6 +7428,12 @@ const COMMANDS = {
   rewrite: cmdRewrite,
   agents: cmdAgents,
   "agent-run": cmdAgentRun,
+  billing: cmdBilling,
+  apps: cmdApps,
+  memories: cmdMemories,
+  styles: cmdStyles,
+  emotions: cmdEmotions,
+  notifications: cmdNotifications,
   templates: cmdTemplates,
   "template-run": cmdTemplateRun,
   "webhook-secret": cmdWebhookSecret,
@@ -6752,6 +7509,7 @@ async function main() {
       intFlag(flags, "request-timeout", DEFAULT_IDLE_TIMEOUT_MS / 1000) * 1000,
     totalTimeoutMs:
       intFlag(flags, "total-timeout", DEFAULT_TOTAL_TIMEOUT_MS / 1000) * 1000,
+    endUser: readEndUser(flags),
   };
 
   await command(ctx, { positional, flags });

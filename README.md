@@ -1,12 +1,12 @@
 # RooYun Skill & MCP
 
-让 Claude Code、Codex、Cursor 等 AI 编程助手，用一句话驱动 [RooYun](https://www.rooyun.com/?utm_source=github&utm_medium=readme)（如云）：AI 漫剧与 AI 短剧的创作工作台。
+让 Claude Code、Codex、Cursor 等 AI 编程助手，用一句话驱动 [RooYun](https://www.rooyun.com/?utm_source=github&utm_medium=readme)（如云）：AI 内容创作平台，做短视频、电商带货视频、商品图与海报、AI 漫剧和短剧。
 
 > 「把这个剧本做成分镜工程」→ Agent 在 RooYun 里建好项目，拆出角色、场景、道具和分镜卡片，报价后生成分镜图和视频，产物自动落回画布。
 
 产出不是一堆散文件，而是**一张你可以接着手工编辑的无限画布**。
 
-[English](README.en.md) · [Agent 接入说明](https://www.rooyun.com/developers?utm_source=github&utm_medium=readme) · [AI 漫剧教程](https://www.rooyun.com/learn?utm_source=github&utm_medium=readme)
+[English](README.en.md) · [Agent 接入说明](https://www.rooyun.com/developers?utm_source=github&utm_medium=readme) · [创作教程](https://www.rooyun.com/learn?utm_source=github&utm_medium=readme)
 
 ---
 

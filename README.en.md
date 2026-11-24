@@ -1,6 +1,6 @@
 # RooYun Skill & MCP
 
-Drive [RooYun](https://www.rooyun.com/?utm_source=github&utm_medium=readme-en), an AI comic-drama and short-drama studio, from Claude Code, Codex, Cursor and other AI coding agents.
+Drive [RooYun](https://www.rooyun.com/?utm_source=github&utm_medium=readme-en), an AI content creation platform for short videos, e-commerce product videos, product images and posters, and AI comics and short dramas, from Claude Code, Codex, Cursor and other AI coding agents.
 
 > "Turn this script into a storyboard project." The agent creates a RooYun project, breaks the script into character, scene, prop and shot cards, quotes the price, and after you confirm, generates storyboard images and video clips that land back on the canvas.
 

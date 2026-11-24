@@ -1,5 +1,5 @@
 <!--
-  rooyun-skill-version: 1.64.0
+  rooyun-skill-version: 1.65.0
 
   把下面 `## RooYun 开放 API` 整段粘进你项目的 AGENTS.md（Codex）或等价的长期指令文件，
   并把 rooyun-skill/scripts/ 放到 Agent 能执行到的位置（零依赖，Node ≥ 18）。
@@ -15,7 +15,7 @@
 
 ## RooYun 开放 API
 
-RooYun（<https://www.rooyun.com>）是「无限画布 + AI Agent」的短剧创作工作台。
+RooYun（<https://www.rooyun.com>）是「无限画布 + AI Agent」的 AI 内容创作平台，做短视频、电商带货视频、商品图与海报、短剧。
 用户提到 **RooYun / rooyun / 生成分镜 / 把剧本做成视频工程 / 下载 RooYun 产物** 时，
 用 `scripts/dj.mjs` 与 `scripts/download.mjs` 驱动它的 v1 开放 API。
 

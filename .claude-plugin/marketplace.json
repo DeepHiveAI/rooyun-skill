@@ -1,6 +1,6 @@
 {
   "name": "rooyun",
-  "description": "RooYun：AI 漫剧 / AI 短剧创作工作台的 Claude Code 插件",
+  "description": "RooYun：AI 内容创作平台（短视频、电商带货、图片、漫剧与短剧）的 Claude Code 插件",
   "owner": {
     "name": "RooYun"
   },
@@ -8,7 +8,7 @@
     {
       "name": "rooyun",
       "source": "./plugins/rooyun",
-      "description": "完整版 skill：按「剧本 → 角色/场景/道具 → 分镜 → 生成」的流程在 RooYun 画布上搭 AI 漫剧工程（与 rooyun-cli 二选一）"
+      "description": "完整版 skill：按「剧本 → 角色/场景/道具 → 分镜 → 生成」的流程在 RooYun 画布上搭短视频 / 带货片 / 短剧工程（与 rooyun-cli 二选一）"
     },
     {
       "name": "rooyun-cli",

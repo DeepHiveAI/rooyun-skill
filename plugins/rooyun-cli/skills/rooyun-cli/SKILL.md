@@ -1,7 +1,11 @@
 ---
 name: rooyun-cli
-version: 1.64.0
-releasedAt: 2026-11-20
+display_name: RooYun 命令行工具箱
+display_name_en: RooYun CLI Toolbox
+description_zh: RooYun 精简版（自由模式）：只告诉智能体终端里的 dj.mjs 能调哪些能力——文生图、图生图、图生视频、首尾帧、参考生视频、数字人口播、配音、音乐、音效、视频高清、上传与下载素材、站内一键应用，以及可选的画布读写和平台 LLM 辅助。不预设创作流程，提示词原样提交，用哪个模型由用户决定。生成会花积分，任何生成前先报价并等用户确认。与完整版 RooYun 二选一安装。
+description_en: Lightweight free-form RooYun toolbox - tells the agent which capabilities the bundled dj.mjs CLI exposes - text-to-image, image editing, image-to-video, first/last frame, reference video, talking avatar, voice-over, music, sound effects, upscaling, asset upload and download, one-click apps, plus optional canvas access and platform LLM helpers. No fixed workflow - prompts are sent verbatim and the user picks the model. Generation spends credits; every paid step is quoted and confirmed first. Install either this or the full RooYun skill, not both.
+version: 1.65.0
+releasedAt: 2026-11-24
 description: RooYun 精简版（CLI 自由模式）：只告诉你终端里的 dj.mjs 能调哪些能力、各产出什么——文生图、图生图/编辑、图生视频、首尾帧、参考图生视频、数字人口播、配音、音乐、音效、视频高清、视频转白模、上传素材、下载产物，以及可选的画布读写和平台 LLM 辅助（提示词优化、参考图/参考片反推提示词、剧本拆解）。不预设创作流程：提示词怎么写、先做什么后做什么、用哪个模型、要不要画布，全由用户决定。当用户说「用 RooYun 生成一张图 / 一段视频」「我自己写提示词」「别走固定流程」「直接调 RooYun 的工具」「rooyun-cli」，或提到 RooYun、ROOYUN_API_TOKEN 且想自己掌控创作时使用。生成会花用户的真钱，任何生成前先报价并等用户确认。
 ---
 
@@ -128,12 +132,17 @@ node "$SKILL/scripts/download.mjs" --asset <assetId> --out ./out --pretty
 
 ### 其它（按需）
 
-- **账务**：`dj wallet`（余额）· `dj ledger --token-id self`（本令牌花了多少）
+- **账务**：`dj wallet`（余额）· `dj ledger --token-id self`（本令牌花了多少）· `dj billing summary`（本月已用）· `dj billing export --month YYYY-MM --out x.csv` · `dj notifications`（站内消息）
+- **站内一键应用**（商品换场景 / 换装 / 白底主图 / 老照片修复 / 扩图 / 抠图 / 高清 / 配音 / 写歌 / 音效）：`dj apps list` → `dj apps get <appId> --pretty` 看参数 → `dj apps run <appId> --params-json '{…}'`（只报价）→ 用户确认后加 `--yes --request-id <uuid> --wait`；换装要用户本人在网页端确认肖像授权
+- **撤回与记忆**：`dj canvas activity <canvasId>` / `dj canvas revert <canvasId> <activityId>`（24 小时内撤回你写的）· `dj memories add <projectId> "…"`（本作约定）· `dj canvas run-text <canvasId> <nodeId>`（运行生成型文本卡，扣积分、先报价）
+- **目录与检索**：`dj styles` / `dj emotions` / `dj copy sets` · `dj assets search "<描述>"` / `dj assets similar <assetId>`
 - **任务**：`dj tasks`（在途）· `dj cancel <taskId>`（只有排队中的能真停）
 - **抖音素材**：`dj video-url <单条视频分享链接>` → 视频直链，`curl -L` 下到本地看片（不花钱）
 - **换人重演**：`dj remake --source <视频assetId> --keyframe <参考帧assetId>[:帧位[:序号@x]]`（1–2 人，保留场景 / 动作 / 原声；参考帧要先用 t2i + 源帧 + 角色图画好；不带 `--yes` 只报价，正式提交带 `--request-id`；查进度 `dj task <taskId>`）
 - **用模板出片**：`dj templates list` / `dj templates get <templateId>`（看输入，需 templates:read）→ `dj template-run precheck <templateId> --input key=value …`（报价，不扣费）→ 用户确认后 `dj template-run create <templateId> … --yes --request-id <uuid> --wait`（扣积分）→ `node "$SKILL/scripts/download.mjs" --ids <assetId>` 取成片；数字选项写 `--input duration:=10`；`dj template-run open-canvas <runId>` 把隐藏画布转正
 - **爆款复刻 → 剪映草稿**：`dj video-analyze <链接> --quote`（报价，确认后去掉 `--quote` 提交）→ `dj recreate <canvasId> --analysis <id>`（免费落卡、不生成）→ 出片 → `node "$SKILL/scripts/download.mjs" --jianying <canvasId> --group <groupId>`（导出剪映草稿）
+- **一句话出片**（用户明确要整条交给站内助手做时）：`dj agent-run start --quick-film "<一句话>" --auto-generate`（只报价）→ 确认后加 `--yes --wait`；「确认创作简报」「确认开工」两项都要用户本人批准（`dj agent-run approve <runId> <actionId> --quote-id …`）；计划停下用 `dj agent-run plan <runId> <动作>`（`continue` 提额要先报价再确认）；成片在 `plan.film.assetId`
+- **共用账号对接**：全局 `--end-user <你方用户编号>`（或 `ROOYUN_END_USER`）给请求打终端用户标记，`dj tasks` / `dj chats` / `dj template-run list` 同时按它过滤；`dj me --pretty` 看账号档位限额
 - **多轮 Agent 会话**、**选题情报**（简报 / 雷达 / 文案库）、**参考视频拆解**：见 `dj --help` 对应段落
 
 ## 提示词：用户写什么就交什么

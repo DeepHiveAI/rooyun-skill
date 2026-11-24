@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.rooyun/rooyun",
   "title": "RooYun",
-  "description": "AI comic & short-drama studio: scripts to storyboards, image/video generation on an infinite canvas",
-  "version": "1.64.0",
+  "description": "AI content studio for short videos, e-commerce, images and short dramas on an infinite canvas",
+  "version": "1.65.0",
   "websiteUrl": "https://www.rooyun.com/developers?utm_source=mcp-registry",
   "repository": {
     "url": "https://github.com/DeepHiveAI/rooyun-skill",

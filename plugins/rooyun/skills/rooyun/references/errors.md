@@ -103,6 +103,14 @@ HTTP 状态码恒为 200**，真实状态码改放在信封的 `meta.httpStatus`
 | `agent_not_conversational` | 400 | 该 Agent 开不了会话（编排型，要在画布里跑）。`dj agents` 里挑 `conversational: true` 的，别换个 id 盲试 |
 | `agent_unknown` | 400 | `agentId` 不在目录里、已下线，或这段会话没绑定 Agent。先 `dj agents` 抄准 id——会话建好后 Agent **不可改**，换 Agent = 新建一段会话 |
 | `turn_incomplete` | 502 | 一轮跑完了却没能落库成消息。用**同一个 `requestId`** 重发（幂等，不重复扣费）；仍失败就 `dj chat history` 看会话停在哪一 `seq` |
+| `app_not_available` | 403 | 站内应用对本账号暂不可用（`meta.reason`：`coming_soon` / `disabled`）。**未执行、没有扣费**，重建令牌没用；换 `dj apps list` 里 ✓ 的 |
+| `consent_required` | 403 | 换装缺有效的肖像授权。**未执行、没有扣费**。请用户本人在网页端确认授权后带 `--consent` 提交，**不要替用户确认** |
+| `slot_not_retryable` | 409 | 要重做的格还在做 / 已做好 / 结算中（`meta.slots`）。**未执行、没有扣费**。`dj apps status` 看完再只重做 failed（实扣 0）与 skipped |
+| `adaptation_state` | 409 | 改编作业当前状态不受理这个控制动作。**未改作业、没有扣费**。`dj adapt get <id>` 看 status / pausedReason 再决定 |
+| `memory_limit_reached` | 409 | 项目记忆满了（30 条），一条都没写进去。和用户商量合并或删几条再加 |
+| `revert_not_possible` | 409 | 撤回条件不成立（`meta.reason`：超过 24 小时 / 已撤 / 不是最近一轮 / 冲突…），画布没改动。如实告诉用户，超时或已撤的让用户去版本历史找回 |
+| `request_replayed` | 409 | 文本卡运行的 requestId 已执行过（已按那次扣费）。**本次未执行、没有扣费**，也拿不回原产物：先读卡确认正文，要再跑换新 requestId 重新报价 |
+| `text_step_not_enabled` | 403 | 文本卡运行未对该账号开放。**未执行、没有扣费**，重建令牌没用 |
 | `service_unavailable` | 503 | 服务暂时不可用，稍等片刻后重试 |
 | `internal_error` | 500 | 服务内部错误。等 1–2 分钟再试；多次出现就停下，把错误里的 `error.traceId`（追踪号，不是任务号）给用户请他联系我们 |
 

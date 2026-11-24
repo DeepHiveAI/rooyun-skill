@@ -50,7 +50,7 @@
 | `chat history <id> [--after-seq N]` | `GET /api/v1/conversations/{id}/messages` | `llm` |
 | `chat show <id>` | `GET /api/v1/conversations/{id}` | `llm` |
 | `chat delete <id>` | `DELETE /api/v1/conversations/{id}` | `llm`（硬删，不可撤销） |
-| `chats [--agent <id>]` | `GET /api/v1/conversations` | `llm` |
+| `chats [--agent <id>] [--end-user <id>]` | `GET /api/v1/conversations[?endUserId=]` | `llm` |
 | `upload <path>` | `POST /api/v1/assets/uploads` → PUT 直传 → `…/{uploadId}/complete`（不可用时回落 `POST /api/v1/assets`） | `assets:write` |
 | `edit-session create <canvasId> <nodeId>` | `POST /api/v1/edit-sessions` | `canvas:write` |
 | `edit-session status <sessionId>` | `GET /api/v1/edit-sessions/{id}` | `canvas:write` |
@@ -59,7 +59,9 @@
 | `generate` | `POST /api/v1/generations` | `generate` |
 | `remake --source … --keyframe … [--yes --request-id <uuid>]` | `POST /api/v1/remakes`（不带 `--yes` = `dryRun:true` 只报价；查询走 `GET /api/v1/generations/{taskId}`） | `generate` ★扣积分（见 [remake.md](remake.md)） |
 | `task <taskId> [--watch]` | `GET /api/v1/generations/{taskId}` | `tasks:read` |
-| `tasks [--status active\|all] [--canvas <id>] [--request <id>]` | `GET /api/v1/generations` | `tasks:read` |
+| `tasks [--status active\|all] [--canvas <id>] [--request <id>] [--end-user <id>]` | `GET /api/v1/generations[?endUserId=]` | `tasks:read` |
+| `agent-run start --quick-film "<一句话>"` | `POST /api/v1/agent-runs`（`agentId: "quick-film"`，不带 `canvasId`） | `llm` + `projects:read` + `canvas:write` ★扣模型费（批准开工另需 `generate`） |
+| `agent-run plan <runId> <动作> [--node]` | `POST /api/v1/agent-runs/{id}/plan-actions` | `llm` + `projects:read` + `canvas:write` + `generate`（`cancel` 只要 `llm`）；`continue` / `redo_segment` ★扣积分 |
 | `cancel <taskId>` | `POST /api/v1/generations/{taskId}/cancel` | `generate` |
 | `assets list [--project p]` | `GET /api/v1/assets`、`/projects/{id}/assets` | `assets:read` |
 | `assets get <assetId>` | `GET /api/v1/assets/{id}` | `assets:read` |
@@ -543,3 +545,22 @@ ffmpeg -i seg1.wav -i seg2.wav -i seg3.wav -filter_complex \
 `emotion` 传 null = 置回「自动」；`emoVector` 不能与 `emotionSecondary` / `emotionMix` 同批写（次情绪只配合预设情绪生效）→ `invalid_field_value`。
 读回用 `dj node`：`emoAlpha` / `emotionSecondary` / `emotionMix` 在 `params` 里，向量在 `config.emoVector`。
 卡上的值供站内重新生成使用；`dj generate` 仍只按请求体 `params` 走，不读卡上的向量。
+
+## 共用账号：终端用户标记与按账号的限额
+
+**终端用户标记**（服务端 2.65.0）：你的服务端用一个 RooYun 账号服务很多自己的用户时，给请求带 `X-RooYun-End-User: <你方用户编号>`
+（dj：全局 `--end-user <id>` 或环境变量 `ROOYUN_END_USER`；1–64 位字母、数字或 `_ . : -`，传不透明编号，别传手机号邮箱）。
+
+| 带在哪 | 记到哪 | 怎么查 |
+|---|---|---|
+| `generate` / `remake` | 生成任务 | `dj tasks --end-user <id>`（`GET /v1/generations?endUserId=`） |
+| `template-run create` | 模板作业及其逐步提交的生成 | `dj template-run list --end-user <id>`；Webhook `data.endUserId` |
+| `agent-run start` | 委托 run | run 视图 `endUserId` |
+| `chat new`（2.68.0） | 会话 | `dj chats --end-user <id>` |
+
+- 它**只是标记，不是身份也不是权限**：同账号下带不同标记的请求互相看得见；用户间隔离要你方服务端维护「用户 → 项目 / 任务 / run / 会话 / 素材」映射。
+- 不影响计费与限额；同一 `requestId` 换标记重发拿回原任务，标记以首次为准。
+- 按用户对账：`dj ledger` 的生成类条目带 `taskId` 与 `endUserId`（2.68.0）；委托 run 内批准的生成取所属 run 的标记；会话 / run 的模型费流水对不到用户，按 run / 会话归属。
+
+**按账号的限额**：`dj me --pretty` 打出 `limits`（`rateMultiplier` 限流倍数、模板作业 / 委托 run 的同时与每日上限、每日上传 / 下载 GiB、是否单独开通模板出片）。
+**按它节流，不要写死文档里的缺省数字**；上量前请联系 RooYun 为账号开通合作方档位。令牌自身的消费上限不在档位里。

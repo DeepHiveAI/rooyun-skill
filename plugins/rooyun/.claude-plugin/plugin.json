@@ -1,8 +1,8 @@
 {
   "name": "rooyun",
   "displayName": "RooYun",
-  "version": "1.64.0",
-  "description": "用自然语言驱动 RooYun 的 AI 漫剧 / AI 短剧创作工作台：剧本拆角色和分镜、生成分镜图与视频、产物落回无限画布",
+  "version": "1.65.0",
+  "description": "用自然语言驱动 RooYun 的 AI 内容创作平台：短视频、电商带货视频、商品图与海报、漫剧与短剧，生成图片视频配音、一句话出成片、产物落回无限画布",
   "author": {
     "name": "RooYun",
     "url": "https://www.rooyun.com"
@@ -22,6 +22,12 @@
     "storyboard",
     "video-generation",
     "AI漫剧",
-    "AI短剧"
+    "AI短剧",
+    "short-video",
+    "ecommerce",
+    "image-generation",
+    "AI短视频",
+    "AI电商",
+    "AI生图"
   ]
 }

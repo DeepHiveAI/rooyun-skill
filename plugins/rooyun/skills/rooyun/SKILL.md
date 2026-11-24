@@ -1,13 +1,17 @@
 ---
 name: rooyun
-version: 1.64.0
-releasedAt: 2026-11-20
-description: 用自然语言驱动 RooYun（短剧 AI 创作工作台）的开放 API：建项目与无限画布、按「剧本 → 角色/场景/道具 → 分镜视频卡 → 生成」的固定顺序搭画布、用平台 LLM 把小说改成分集剧本、把剧本按导演式拆镜拆成结构化的角色/场景/道具/分镜再落成卡片、调模型生成图片视频音频并自动落回卡片、把一段现成视频里的 1–2 个人换成你的角色重演（保留场景与原声）、把一段现成视频转成白模再让新角色复刻它的动作与运镜、把一整件多步创作任务委托给站内画布创作助手（花钱的每一步仍由用户逐项批准）、套用平台的画布模板一键出片（填素材 → 报价 → 按模板执行 → 取成片）、反推参考素材的提示词、质检分镜图、下载产物到本地、把抖音视频分享链接解析成可直接下载的视频直链，供本地看片做对标分析；以及选题情报一条链：读每日频道简报（选题 + 「AI 数字人做不做得了」的可执行性判断 + 对标参考）、订阅对标博主并按增速看谁在起来、查热榜与每日选题报告、检索文案库看别人的爆款是怎么写的（钩子/段落节奏/CTA）。当用户说「用 RooYun 生成分镜 / 把我的剧本做成视频工程 / 拆一下这个剧本的角色 / 在 RooYun 里建个项目 / 把这段视频换成我的角色重演 / 换人重演 / 用模板给我的商品出一条 / 有哪些现成模板 / 把这本小说改成剧本 / 小说改剧本 / 导演式拆镜 / 下载我 RooYun 项目的产物 / 查我 RooYun 还剩多少积分 / 帮我把这条抖音视频下下来看看 / 抓一下这个抖音博主的视频 / 今天做什么选题 / 帮我盯着这几个对标博主 / 别人这条爆款是怎么写的 / 看看今天的选题简报」，或提到 RooYun、rooyun.com、ROOYUN_API_TOKEN 时使用本技能。生成类会花用户的真钱，任何生成前必须先报价并等用户确认；选题情报那条链全部只读、不扣积分。
+display_name: RooYun AI 创作
+display_name_en: RooYun AI Creative Studio
+description_zh: 用自然语言驱动 RooYun AI 内容创作平台，做短视频、电商带货视频、商品图与海报、短剧都可以：文生图、图生视频、数字人口播、配音配乐，一句话直接出成片；站内一键应用处理商品图（换场景、换装、抠图、白底主图、扩图、高清修复）；套用现成模板给商品出片，爆款视频复刻、视频换人重演；需要精细创作时在无限画布上搭剧本、角色、场景与分镜，小说改剧本、导演式拆镜。另有撤回画布改动、项目记忆、素材检索、账单与消息，以及选题简报、对标博主与爆款文案检索。生成会花积分，任何生成前都先报价并等用户确认。
+description_en: Drive the RooYun AI content creation platform in natural language - short videos, e-commerce product videos, product images and posters, and short dramas. Text-to-image, image-to-video, talking avatars, voice-over and music, and one-sentence finished videos; one-click apps for product images (new scenes, outfit swap, cutout, white background, outpaint, upscale); template runs for product videos, viral video recreation and character swap; and, for detailed work, an infinite canvas with scripts, characters, scenes and storyboards, including novel-to-script adaptation and director-style shot breakdowns. Also canvas revert, project memory, asset search, billing and notifications, plus topic briefs, creator benchmarking and viral copy search. Generation spends credits; every paid step is quoted and confirmed by the user first.
+version: 1.65.0
+releasedAt: 2026-11-24
+description: 用自然语言驱动 RooYun（AI 短视频与内容创作平台：短视频、电商带货、图片、短剧）的开放 API：建项目与无限画布、按「剧本 → 角色/场景/道具 → 分镜视频卡 → 生成」的固定顺序搭画布、用平台 LLM 把小说改成分集剧本、把剧本按导演式拆镜拆成结构化的角色/场景/道具/分镜再落成卡片、调模型生成图片视频音频并自动落回卡片、把一段现成视频里的 1–2 个人换成你的角色重演（保留场景与原声）、把一段现成视频转成白模再让新角色复刻它的动作与运镜、把一整件多步创作任务委托给站内画布创作助手（花钱的每一步仍由用户逐项批准）、一句话直接出成片（不用建画布，助手出简报与成片计划、用户批准后服务端做完）、套用平台的画布模板一键出片（填素材 → 报价 → 按模板执行 → 取成片）、用站内一键应用处理素材（商品换场景、换装、白底主图、老照片修复、扩图、抠图、高清、配音、写歌、音效）、撤回自己或助手对画布的写入、给项目记「本作约定」、按描述检索自己的素材、看本月账单与站内消息、反推参考素材的提示词、质检分镜图、下载产物到本地、把抖音视频分享链接解析成可直接下载的视频直链，供本地看片做对标分析；以及选题情报一条链：读每日频道简报（选题 + 「AI 数字人做不做得了」的可执行性判断 + 对标参考）、订阅对标博主并按增速看谁在起来、查热榜与每日选题报告、检索文案库看别人的爆款是怎么写的（钩子/段落节奏/CTA）。当用户说「用 RooYun 生成分镜 / 把我的剧本做成视频工程 / 拆一下这个剧本的角色 / 在 RooYun 里建个项目 / 把这段视频换成我的角色重演 / 换人重演 / 用模板给我的商品出一条 / 有哪些现成模板 / 一句话给我出条片 / 帮我把这张商品图换个场景 / 抠个图出白底主图 / 把刚才改的撤回 / 记住这部剧女主不穿红色 / 找一下我那张雨夜的图 / 这个月花了多少 / 把这本小说改成剧本 / 小说改剧本 / 导演式拆镜 / 下载我 RooYun 项目的产物 / 查我 RooYun 还剩多少积分 / 帮我把这条抖音视频下下来看看 / 抓一下这个抖音博主的视频 / 今天做什么选题 / 帮我盯着这几个对标博主 / 别人这条爆款是怎么写的 / 看看今天的选题简报」，或提到 RooYun、rooyun.com、ROOYUN_API_TOKEN 时使用本技能。生成类会花用户的真钱，任何生成前必须先报价并等用户确认；选题情报那条链全部只读、不扣积分。
 ---
 
 # RooYun 开放 API
 
-RooYun 是「无限画布 + AI Agent」的短剧创作工作台。你通过 v1 开放 API 在用户的画布上
+RooYun 是「无限画布 + AI Agent」的 AI 内容创作平台，做短视频、电商带货视频、商品图与海报、短剧。你通过 v1 开放 API 在用户的画布上
 搭工程、生成内容、取产物。**产出不是一堆文件，是一张用户可以接着手工编辑的画布**——
 这是本技能所有决策的出发点。
 
@@ -25,8 +29,11 @@ RooYun 是「无限画布 + AI Agent」的短剧创作工作台。你通过 v1 �
 | 读剧本出结构 | 只要角色/场景/道具（带完整字段）时用 `dj extract`。**只返数据不落卡**，改完用 ops 回写 |
 | 加工文案 | 按要求改写、口语描述转电影级生图提示词、中译英、给剧情写主题曲歌词 |
 | **多轮 Agent 会话** | 跟目录里的 Agent（萌宠文案、剧本医生…）开一段**服务端持有历史**的会话：每轮只发新的一句话，拿回 A/B 双稿全文，指定其中一稿继续改（见「多轮 Agent 会话」章，纪律 13） |
-| **委托创作助手** | 把多步的画布创作（从剧本搭整套画布、按分镜批量出图出片）整件交给站内画布创作助手：`dj agent-run start`，助手在画布上读卡、搭卡、写提示词，花钱的每一步停下来等**用户本人逐项批准**（缺省只出计划）。原子命令留给精修（见「委托模式」章，[`references/agent-runs.md`](references/agent-runs.md)） |
+| **委托创作助手** | 把多步的画布创作（从剧本搭整套画布、按分镜批量出图出片）整件交给站内画布创作助手：`dj agent-run start`，助手在画布上读卡、搭卡、写提示词，花钱的每一步停下来等**用户本人逐项批准**（缺省只出计划）；一句话出成片不用建画布：`--quick-film`；计划停下后 `dj agent-run plan` 提额 / 重做 / 验收某一段。原子命令留给精修（见「委托模式」章，[`references/agent-runs.md`](references/agent-runs.md)） |
 | **用模板出片** | 平台精选的画布模板（调好的工作流 + 声明好的输入）：填素材与文字 → `dj template-run precheck` 报价 → 用户确认后 `create --yes --request-id` → 轮询或接 Webhook → 取成片；可选把隐藏画布转正给用户接着改（★收费、默认只报价，见「用模板出片」章，[`references/templates.md`](references/templates.md)） |
+| **站内一键应用** | 商品换场景、换装、白底主图、老照片修复、扩图、抠图、高清、随手出图、图生视频、配音、写歌、音效：提示词与模型站内拼好，只给素材 assetId 和少量选项（`dj apps`，★收费、默认只报价，见 [`references/apps.md`](references/apps.md)）。要自己写提示词 / 挑模型 / 落卡仍用 `dj generate` |
+| **撤回与项目记忆** | 看令牌与助手对画布的写入并在 24 小时内撤回（`dj canvas activity` / `canvas revert` / `agent-run revert`）；运行生成型文本卡（`dj canvas run-text`，★收费）；给项目记「本作约定」（`dj memories`）。见 [`references/library-and-account.md`](references/library-and-account.md) |
+| 目录、检索与账单 | 上架风格 / 情绪标签 / 文案语料集目录（`dj styles` / `emotions` / `copy sets`）；按描述找自己的素材（`dj assets search` / `similar`）；改编作业暂停 / 继续 / 重试 / 取消（`dj adapt pause…`）；本月账单、明细导出、今日免费、站内消息（`dj billing` / `notifications`） |
 | 读素材出提示词 | 参考图 → 画面描述；参考片（自己抽好的 2–8 帧）→ 完整镜头脚本 |
 | 质检产物 | 判分镜图有没有崩坏、人物像不像定妆照、拍出来是不是导演要的 |
 | 读画布 | 读整张结构（总览，含每张卡的落位坐标），或详读单卡（正文全文 + 可写参数 + 上下游 + 多版产物；存量分镜表卡另出全部行） |
@@ -857,7 +864,16 @@ dj agent-run cancel <runId>
 - **权限与额度**：起 run / 插话 / 批准 / 拒绝要令牌同时带 `llm` + `projects:read` + `canvas:write`（缺 → 403 `insufficient_scope`）；
   委托助手的模型费也计入本令牌的总额度 / 日额度（放不下 → 402，未扣费）；每个令牌每天最多新建 30 个 run、同时在跑 3 个（429 `agent_run_limit_exceeded`）。
 - 交付时照纪律 6 汇报画布链接：助手的产物都在画布上，用户可以打开浏览器接着改。
-- 细节（视图字段、待批项类型、状态机、插话与取消语义）见 [`references/agent-runs.md`](references/agent-runs.md)。
+
+**一句话出片**（用户只给一句话要一条成片、不想先建画布）：`dj agent-run start --quick-film "<一句话>" --auto-generate`，
+同样先报价、`--yes` 才起轮。助手会先出「确认创作简报」（免费确认项）、再出「确认开工」（整份成片计划**最多**花多少），
+两项都要用户本人批准；之后服务端一步步做设定图、分段视频、合成成片，`get --wait` 会等到计划停下或做完，成片在 `plan.film.assetId`。
+
+**计划停下或有段等决定时**：`get` 里列出「可做的计划动作」，用 `dj agent-run plan <runId> <动作>` 执行——
+`continue`（提额继续，**增加授权**：先报价，用户确认后带 `--approved-credits` 与 `--quote-id`）、`retry`、`reconfirm`、`review_continue`、
+`accept_segment --node`、`redo_segment --node --yes`（从剩余授权直接扣）、`cancel`（只停计划）。
+
+- 细节（视图字段、待批项类型、状态机、一句话出片、计划动作、插话与取消语义）见 [`references/agent-runs.md`](references/agent-runs.md)。
 
 ## 用模板出片（填素材 → 报价 → 执行 → 取成片）
 
@@ -911,6 +927,8 @@ dj template-run open-canvas <runId>
 | [`references/agent-conversations.md`](references/agent-conversations.md) | 跟目录里的 Agent 开多轮会话（纪律 13） |
 | [`references/agent-runs.md`](references/agent-runs.md) | 把多步画布创作委托给创作助手（`dj agent-run`）：视图字段、待批项与 quoteId、插话 / 取消语义、错误码 |
 | [`references/templates.md`](references/templates.md) | 用平台画布模板出片（`dj templates` / `dj template-run`）：输入写法、报价与上限、作业视图、Webhook 验签、错误码 |
+| [`references/apps.md`](references/apps.md) | 用站内一键应用处理素材（`dj apps`）：目录与可用性、报价口径（扣掉每日免费）、逐格进度与重做、换装的肖像授权、错误码 |
+| [`references/library-and-account.md`](references/library-and-account.md) | 撤回画布写入、运行生成型文本卡、项目记忆、风格 / 情绪 / 语料集目录、素材检索、改编作业控制、账单汇总与导出、站内消息 |
 | [`references/creator-analysis.md`](references/creator-analysis.md) | 拆解对标博主；把抖音链接下到本地看片（纪律 15） |
 | [`references/reference-video.md`](references/reference-video.md) | 用户给了一条爆款/对标视频要照着做：拿分段实现账 → 读懂功能序列 → **`reference-frames` 亲眼复核** → 写三份文件 → 按可换/必保维度改编落画布 |
 | [`references/topic-intel.md`](references/topic-intel.md) | 用户问「今天做什么选题 / 帮我盯着这几个对标博主 / 别人这条是怎么写的」；订阅博主、读日报热榜、读每日简报、检索文案库 |

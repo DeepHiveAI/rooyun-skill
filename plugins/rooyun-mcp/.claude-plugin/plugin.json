@@ -1,7 +1,7 @@
 {
   "name": "rooyun-mcp",
   "displayName": "RooYun MCP",
-  "version": "1.64.0",
+  "version": "1.65.0",
   "description": "连接 RooYun 远程 MCP 服务（https://www.rooyun.com/api/mcp），在任意会话里调用建画布、生成、取产物等工具",
   "author": {
     "name": "RooYun",
@@ -22,7 +22,13 @@
     "storyboard",
     "video-generation",
     "AI漫剧",
-    "AI短剧"
+    "AI短剧",
+    "short-video",
+    "ecommerce",
+    "image-generation",
+    "AI短视频",
+    "AI电商",
+    "AI生图"
   ],
   "userConfig": {
     "api_token": {
