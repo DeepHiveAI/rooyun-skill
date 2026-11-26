@@ -39,7 +39,8 @@ dj agent-run start <canvasId> "<要助手做的事>" [--auto-generate] [--yes] [
 dj agent-run get <runId> [--wait] [--timeout <秒>] [--pretty]
 
 # 批准（必须显式 --quote-id，用户本人确认后）/ 拒绝（免费）
-dj agent-run approve <runId> <actionId> --quote-id <quoteId> [--note "…"]
+dj agent-run approve <runId> <actionId> --quote-id <quoteId> [--cap <积分>] [--note "…"]
+# --cap 只用于「确认开工」：把授权上限改小，不低于该项 estimatedSpend、不高于 credits（改小先砍余量、再砍返工上限）
 dj agent-run reject  <runId> <actionId> [--note "原因"]
 
 # 一句话出片：不传画布（服务端建隐藏画布），其余同 start

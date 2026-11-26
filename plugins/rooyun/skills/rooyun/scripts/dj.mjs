@@ -51,7 +51,7 @@ const DEFAULT_BASE = "https://www.rooyun.com";
  *
  * 它不是第二个真相源：生成脚本从 SKILL.md 派生写入，两处不一致时构建就红。
  */
-const EMBEDDED_SKILL_VERSION = "1.65.0";
+const EMBEDDED_SKILL_VERSION = "1.65.1";
 
 /**
  * 单次 HTTP 请求的**空闲**超时（毫秒）：两次收到字节之间允许的最大间隔，
@@ -3133,7 +3133,13 @@ async function cmdGenerate(ctx, { flags }) {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
       fail("generate 输入形状不对：期待一个请求体对象");
     }
-    body = { ...input };
+    // 请求体里的 quoteId / dryRun 不属于生成请求本身：precheck 的 items 与 /generations 都会以
+    // 「未知字段」整单拒掉（线上 11-21 起 5 个用户撞过 22 次）。quoteId 视同 --quote-id 采用，dryRun 丢弃。
+    const { quoteId: bodyQuoteId, dryRun: _dryRun, ...rest } = input;
+    body = rest;
+    if (typeof bodyQuoteId === "string" && bodyQuoteId.trim() && typeof flags["quote-id"] !== "string") {
+      flags = { ...flags, "quote-id": bodyQuoteId };
+    }
     if (typeof flags["request-id"] === "string") body.requestId = flags["request-id"];
   }
 
@@ -4840,7 +4846,7 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
                                         查状态（免费）。--wait 按 pollAfterMs 轮询，停在
                                         awaiting_approval（列出待批项：actionId / 描述 / 报价 credits+turnCredits /
                                         quoteId / 过期时间 / 能否批准）或终态 completed / failed / cancelled
-  agent-run approve <runId> <actionId> --quote-id <quoteId> [--note "…"]
+  agent-run approve <runId> <actionId> --quote-id <quoteId> [--cap <积分>] [--note "…"]
                                         批准一项（**用户本人确认价格后**；quoteId 只在 get 里签、15 分钟有效）。
                                         同批待批项全部答完才继续
   agent-run reject <runId> <actionId> [--note "原因"]
@@ -6742,7 +6748,7 @@ function agentActionLines(a) {
   return [
     `  · ${a.actionId}　[${a.type}]${a.decided ? `　已${a.decided === "approve" ? "批准" : "拒绝"}（等同批其他项答完）` : ""}`,
     `    ${a.title ? `${a.title}：` : ""}${a.description}`,
-    `    报价 ${price}`,
+    `    报价 ${price}${typeof a.estimatedSpend === "number" ? `（预计约 ${a.estimatedSpend} 积分，可 --cap 改小上限）` : ""}`,
     a.quoteId ? `    quoteId ${a.quoteId}　过期 ${a.quoteExpiresAt ?? "-"}` : "",
     a.approvable === false ? `    ⛔ 不能批准：${a.blockedReason ?? "-"}` : "",
     ...(a.items ?? []).map((item) => `      - ${item.label}${item.costly ? "（花钱）" : ""}`),
@@ -6913,11 +6919,11 @@ async function agentRunStart(ctx, positional, flags) {
   afterAgentRun(ctx, data);
 }
 
-/** `agent-run approve|reject <runId> <actionId> [--quote-id <id>] [--note "…"]` */
+/** `agent-run approve|reject <runId> <actionId> [--quote-id <id>] [--cap <积分>] [--note "…"]` */
 async function agentRunDecide(ctx, decision, positional, flags) {
   const usage =
     decision === "approve"
-      ? 'dj.mjs agent-run approve <runId> <actionId> --quote-id <quoteId> [--note "…"]'
+      ? 'dj.mjs agent-run approve <runId> <actionId> --quote-id <quoteId> [--cap <积分>] [--note "…"]'
       : 'dj.mjs agent-run reject <runId> <actionId> [--note "原因"]';
   const runId = requireRunId(positional, usage);
   const actionId = positional[1];
@@ -6931,7 +6937,14 @@ async function agentRunDecide(ctx, decision, positional, flags) {
     );
   }
   const note = typeof flags.note === "string" ? flags.note.trim() : "";
-  const body = { decision, ...(decision === "approve" ? { quoteId } : {}), ...(note ? { note } : {}) };
+  // 「确认开工」可把授权上限改小（不低于 estimatedSpend、不高于报价；服务端校验）
+  let cap;
+  if (flags.cap !== undefined) {
+    if (decision !== "approve") fail("--cap 只用于 approve");
+    cap = Number(flags.cap);
+    if (!Number.isFinite(cap) || cap <= 0) fail("--cap 要是正数（积分）");
+  }
+  const body = { decision, ...(decision === "approve" ? { quoteId } : {}), ...(note ? { note } : {}), ...(cap !== undefined ? { capCredits: cap } : {}) };
   const path = `/agent-runs/${encodeURIComponent(runId)}/actions/${encodeURIComponent(actionId)}`;
   const data = handle(ctx, await request(ctx, "POST", path, body), renderAgentRun);
   afterAgentRun(ctx, data);
