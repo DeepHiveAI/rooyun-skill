@@ -2,11 +2,11 @@
 name: rooyun
 display_name: RooYun AI 创作
 display_name_en: RooYun AI Creative Studio
-description_zh: 用自然语言驱动 RooYun AI 内容创作平台，做短视频、电商带货视频、商品图与海报、短剧都可以：文生图、图生视频、数字人口播、配音配乐，一句话直接出成片；站内一键应用处理商品图（换场景、换装、抠图、白底主图、扩图、高清修复）；套用现成模板给商品出片，爆款视频复刻、视频换人重演；需要精细创作时在无限画布上搭剧本、角色、场景与分镜，小说改剧本、导演式拆镜。另有撤回画布改动、项目记忆、素材检索、账单与消息，以及选题简报、对标博主与爆款文案检索。生成会花积分，任何生成前都先报价并等用户确认。
-description_en: Drive the RooYun AI content creation platform in natural language - short videos, e-commerce product videos, product images and posters, and short dramas. Text-to-image, image-to-video, talking avatars, voice-over and music, and one-sentence finished videos; one-click apps for product images (new scenes, outfit swap, cutout, white background, outpaint, upscale); template runs for product videos, viral video recreation and character swap; and, for detailed work, an infinite canvas with scripts, characters, scenes and storyboards, including novel-to-script adaptation and director-style shot breakdowns. Also canvas revert, project memory, asset search, billing and notifications, plus topic briefs, creator benchmarking and viral copy search. Generation spends credits; every paid step is quoted and confirmed by the user first.
-version: 1.65.1
-releasedAt: 2026-11-26
-description: 用自然语言驱动 RooYun（AI 短视频与内容创作平台：短视频、电商带货、图片、短剧）的开放 API：建项目与无限画布、按「剧本 → 角色/场景/道具 → 分镜视频卡 → 生成」的固定顺序搭画布、用平台 LLM 把小说改成分集剧本、把剧本按导演式拆镜拆成结构化的角色/场景/道具/分镜再落成卡片、调模型生成图片视频音频并自动落回卡片、把一段现成视频里的 1–2 个人换成你的角色重演（保留场景与原声）、把一段现成视频转成白模再让新角色复刻它的动作与运镜、把一整件多步创作任务委托给站内画布创作助手（花钱的每一步仍由用户逐项批准）、一句话直接出成片（不用建画布，助手出简报与成片计划、用户批准后服务端做完）、套用平台的画布模板一键出片（填素材 → 报价 → 按模板执行 → 取成片）、用站内一键应用处理素材（商品换场景、换装、白底主图、老照片修复、扩图、抠图、高清、配音、写歌、音效）、撤回自己或助手对画布的写入、给项目记「本作约定」、按描述检索自己的素材、看本月账单与站内消息、反推参考素材的提示词、质检分镜图、下载产物到本地、把抖音视频分享链接解析成可直接下载的视频直链，供本地看片做对标分析；以及选题情报一条链：读每日频道简报（选题 + 「AI 数字人做不做得了」的可执行性判断 + 对标参考）、订阅对标博主并按增速看谁在起来、查热榜与每日选题报告、检索文案库看别人的爆款是怎么写的（钩子/段落节奏/CTA）。当用户说「用 RooYun 生成分镜 / 把我的剧本做成视频工程 / 拆一下这个剧本的角色 / 在 RooYun 里建个项目 / 把这段视频换成我的角色重演 / 换人重演 / 用模板给我的商品出一条 / 有哪些现成模板 / 一句话给我出条片 / 帮我把这张商品图换个场景 / 抠个图出白底主图 / 把刚才改的撤回 / 记住这部剧女主不穿红色 / 找一下我那张雨夜的图 / 这个月花了多少 / 把这本小说改成剧本 / 小说改剧本 / 导演式拆镜 / 下载我 RooYun 项目的产物 / 查我 RooYun 还剩多少积分 / 帮我把这条抖音视频下下来看看 / 抓一下这个抖音博主的视频 / 今天做什么选题 / 帮我盯着这几个对标博主 / 别人这条爆款是怎么写的 / 看看今天的选题简报」，或提到 RooYun、rooyun.com、ROOYUN_API_TOKEN 时使用本技能。生成类会花用户的真钱，任何生成前必须先报价并等用户确认；选题情报那条链全部只读、不扣积分。
+description_zh: 用自然语言驱动 RooYun AI 内容创作平台，做短视频、电商带货视频、商品图与海报、短剧都可以：文生图、图生视频、数字人口播、配音配乐，一句话直接出成片；站内一键应用处理商品图（换场景、换装、抠图、白底主图、扩图、高清修复）；套用现成模板给商品出片，爆款视频复刻、视频换人重演；需要精细创作时在无限画布上搭剧本、角色、场景与分镜，小说改剧本、导演式拆镜。另有撤回画布改动、项目记忆、素材检索、账单与消息，以及选题简报、对标博主与爆款文案检索。生成会花积分，任何生成前都先报价，用户确认或事先明确授权花钱后才提交。
+description_en: Drive the RooYun AI content creation platform in natural language - short videos, e-commerce product videos, product images and posters, and short dramas. Text-to-image, image-to-video, talking avatars, voice-over and music, and one-sentence finished videos; one-click apps for product images (new scenes, outfit swap, cutout, white background, outpaint, upscale); template runs for product videos, viral video recreation and character swap; and, for detailed work, an infinite canvas with scripts, characters, scenes and storyboards, including novel-to-script adaptation and director-style shot breakdowns. Also canvas revert, project memory, asset search, billing and notifications, plus topic briefs, creator benchmarking and viral copy search. Generation spends credits; every paid step is quoted first and submitted only after the user confirms or has explicitly authorized the spend in advance.
+version: 1.68.0
+releasedAt: 2026-11-29
+description: 用自然语言驱动 RooYun（AI 短视频与内容创作平台：短视频、电商带货、图片、短剧）的开放 API：建项目与无限画布、按「剧本 → 角色/场景/道具 → 分镜视频卡 → 生成」的固定顺序搭画布、用平台 LLM 把小说改成分集剧本、把剧本按导演式拆镜拆成结构化的角色/场景/道具/分镜再落成卡片、调模型生成图片视频音频并自动落回卡片、把一段现成视频里的 1–2 个人换成你的角色重演（保留场景与原声）、把一段现成视频转成白模再让新角色复刻它的动作与运镜、把一整件多步创作任务委托给站内画布创作助手（花钱的每一步仍由用户逐项批准）、一句话直接出成片（不用建画布，助手出简报与成片计划、用户批准后服务端做完）、套用平台的画布模板一键出片（填素材 → 报价 → 按模板执行 → 取成片）、用站内一键应用处理素材（商品换场景、换装、白底主图、老照片修复、扩图、抠图、高清、配音、写歌、音效）、撤回自己或助手对画布的写入、给项目记「本作约定」、按描述检索自己的素材、看本月账单与站内消息、反推参考素材的提示词、质检分镜图、下载产物到本地、把抖音视频分享链接解析成可直接下载的视频直链，供本地看片做对标分析；以及选题情报一条链：读每日频道简报（选题 + 「AI 数字人做不做得了」的可执行性判断 + 对标参考）、订阅对标博主并按增速看谁在起来、查热榜与每日选题报告、检索文案库看别人的爆款是怎么写的（钩子/段落节奏/CTA）。当用户说「用 RooYun 生成分镜 / 把我的剧本做成视频工程 / 拆一下这个剧本的角色 / 在 RooYun 里建个项目 / 把这段视频换成我的角色重演 / 换人重演 / 用模板给我的商品出一条 / 有哪些现成模板 / 一句话给我出条片 / 帮我把这张商品图换个场景 / 抠个图出白底主图 / 把刚才改的撤回 / 记住这部剧女主不穿红色 / 找一下我那张雨夜的图 / 这个月花了多少 / 把这本小说改成剧本 / 小说改剧本 / 导演式拆镜 / 下载我 RooYun 项目的产物 / 查我 RooYun 还剩多少积分 / 帮我把这条抖音视频下下来看看 / 抓一下这个抖音博主的视频 / 今天做什么选题 / 帮我盯着这几个对标博主 / 别人这条爆款是怎么写的 / 看看今天的选题简报」，或提到 RooYun、rooyun.com、ROOYUN_API_TOKEN 时使用本技能。生成类会花用户的真钱，任何生成前必须先报价，用户确认或事先明确授权花钱后才提交；选题情报那条链全部只读、不扣积分。
 ---
 
 # RooYun 开放 API
@@ -47,6 +47,7 @@ RooYun 是「无限画布 + AI Agent」的 AI 内容创作平台，做短视频�
 | 专属数字人（仅管理员） | 管理员登记的专属数字人出口播：`dj digital-humans` 取 id → `avatar` 带 `params.digitalHumanId` + 配音，形象图不用传；非管理员列表恒为空（见 [`references/endpoints.md`](references/endpoints.md)「专属数字人」节） |
 | **锁角色音色** | 首镜定嗓（先出一段对白正片 → `dj voice-harvest` 从成片切各角色样本 → 试听确认后绑定），未过质量闸的角色走试镜定嗓闭环：试镜卡（`createCard auditionOf`）→ 抽人声轨 → 绑到角色 → 对白镜头走 `ref2v` + `--canvas/--node` 时服务端自动注入参考音频（回执 `meta.voiceSamples` 核对），同一角色全剧一把嗓子（见「角色音色一致性」章，对白剧必读） |
 | 传素材 | 上传本地图片/视频/音频换 `assetId`，之后可当首帧、参考图、图生图源图 |
+| **成片剪辑** | 不用剪映出成片（灰度开放）：`dj edit create` 建剪辑工程（主轨按镜序铺好）→ `dj edit auto` 一键剪辑出 1–3 版（★收费、默认只报价）或 `dj edit get/put` 手改时间线 JSON → `dj edit captions` 识别字幕、`dj edit tts` 朗读配音（★收费、默认只报价）→ `dj edit render` 云端渲染（首期免费）→ `download.mjs --asset` 下载 mp4；`dj sfx` 检索平台音效（见 [`references/film-editing.md`](references/film-editing.md)） |
 | 取产物 | 列资产、批量下载、完整性核对 |
 | 查账 | 钱包余额、账单流水、本令牌已烧多少额度 |
 | 拆解对标博主 | 解析抖音分享链接 → 发起深度分析 → 读账号画像（赛道/受众/叙事骨架/风格雷达/标题公式）与**可直接仿写的提示词**、逐条视频报告与 ASR 转写全文；需要原片还能转存进资产库 |
@@ -68,12 +69,12 @@ RooYun 是「无限画布 + AI Agent」的 AI 内容创作平台，做短视频�
 
 两条要提前说清的硬限制，撞上再解释就晚了：
 
-- **API 拼不了成片**。平台的成片合成（排序、拼接、混音）跑在**用户浏览器**里
-  （ffmpeg.wasm），v1 没有任何合成端点，成片也只落用户本地、不回资产库——
-  也就是说即便请用户在浏览器里合成一次，你也取不回那个文件。
-  你能做到「每个镜头一段视频」，**做不到「一条完整成片」**。一开始就告诉用户这件事，
-  别让他等到最后才发现还得自己剪。要交付成片有两条路：请用户在画布上点「合成成片」
-  自行下载；或者你把各镜视频下载到本地，用**你自己环境里的 ffmpeg** 拼——
+- **成片剪辑在灰度开放**。开通了的账号可以全程在服务端剪出成片：`dj edit` 建剪辑工程 →
+  一键剪辑或手改时间线 → 云端渲染 → 下载 mp4（见 [`references/film-editing.md`](references/film-editing.md)）。
+  `dj edit create` 回 `film_editor_unavailable` = 这个账号还没开通，此时**API 拼不了成片**：
+  画布上的「合成成片」跑在**用户浏览器**里（ffmpeg.wasm），成片只落用户本地、你取不回。
+  一开始就确认能不能走成片剪辑，别让用户等到最后才发现还得自己剪。没开通时交付成片有两条路：
+  请用户在画布上点「合成成片」自行下载；或者你把各镜视频下载到本地，用**你自己环境里的 ffmpeg** 拼——
   配方见文末「附：本地拼接成片」（你的 ffmpeg 是原生的，比浏览器里那份 wasm 快得多）。
 - **超过 200MB 的外部视频带不进来**。`POST /v1/assets` 单文件上限 200MB 且无分片续传，
   而较长的 1080p / 4K 原片很容易超过这个大小。这会挡住三条自然诉求：
@@ -85,7 +86,31 @@ RooYun 是「无限画布 + AI Agent」的 AI 内容创作平台，做短视频�
 
 ## 前置配置：登录一次，之后所有会话自动可用
 
-令牌**不需要用户手动创建、复制或配置**。你替他跑登录，他只在浏览器点一下「授权」：
+先分清你在哪种环境里——两种环境的取令牌路径不同：
+
+| 环境 | 取令牌路径 |
+|---|---|
+| 有人在对话里、能打开浏览器（Claude Code、Codex 等本机会话） | 下面的 `dj login` 两步：你替他跑，他只在浏览器点一下「授权」 |
+| 无交互 / 沙箱 / 自动化（CI、评测沙箱、定时任务、远程容器，没人能点授权） | 由运行环境注入环境变量 `ROOYUN_API_TOKEN`（令牌在网页端 `/profile#api` 创建，存进环境的密钥管理）；`dj` 每条命令自动读取，无需 `login` |
+
+**无交互环境里拿不到令牌时的处置**（硬规则）：
+
+- 先 `dj.mjs me` 判断：报「尚未登录」且环境变量为空，`dj login` 第一步拿到授权链接后最多把链接转出去一次；
+  第二步退出码 6 / 2 之后**不要反复重跑**——没人会点，重跑只会把授权码耗到过期。
+- 停下来告诉用户（或任务发起方）：被挡住的是哪几步、要做什么才能继续——
+  「在运行环境注入 `ROOYUN_API_TOKEN`（网页端 `/profile#api` 创建令牌），或在有浏览器的会话里跑一次 `dj login`」。
+- 不需要令牌、仍然能做的照做：
+  - `dj models [--capability <cap>] [--tag default|budget]`：公开模型目录与单价（与官网价目页同口径，回执带 `meta.anonymous:true`）。
+    「默认模型是谁、什么档位、单价多少、这批大概多少积分」都按它答，写明「按公开价目估算，未经 precheck；
+    可用积分要令牌就位后才查得到」。只对部分账号开放的模型不在公开目录里，别断言「没有某模型」。
+  - `dj version`、`dj doctor`、读本技能的 `references/` 写方案、起草提示词与分镜文本（标明「未落卡」）。
+- 交付时把「已完成 / 被令牌挡住的步骤 / 怎样解锁」分开写，被挡住的步骤列成令牌就位后可以直接照跑的命令清单，
+  而不是一句「做不了」。
+- **没有接口回执就没有结论**（纪律 6）：不编画布 id 与链接、不虚构「已落卡 / 已生成」、不断言卡上提示词里有什么没什么；
+  也不要绕开 `dj` 去抓网页、拼直连请求凑数据。报价拿不到 `precheck` 时，只能给标明
+  「未经报价接口核实的估算」的数字，并说明真实报价要等令牌就位后再出。
+
+有人在场时的登录（令牌**不需要用户手动创建、复制或配置**）：
 
 ```sh
 node <skill目录>/scripts/dj.mjs login          # ① 申请授权码并自动打开浏览器，立即返回
@@ -96,9 +121,11 @@ node <skill目录>/scripts/dj.mjs login          # ② 再跑一次：等待用�
 - 第 ② 步退出码 6 = 用户还没点，**提醒用户后再跑一次**（授权码 10 分钟内有效）；退出码 2 = 已过期/已用，重新从 ① 开始。
 - 令牌保存在本机 `~/.rooyun/credentials.json`（0600；Windows 在 `C:\Users\<用户>\.rooyun\`），按站点分桶。
   **以后每次新会话、每条命令都自动读取**，不需要再登录，也不需要环境变量。
-- 签出的令牌：全部权限、不设消费限额（受钱包余额约束）、365 天有效。到期或被吊销时任何命令都会提示重新 `login`。
+- `dj login` 签出的令牌默认：全部权限、不设消费限额（受钱包余额约束）、365 天有效。到期或被吊销时任何命令都会提示重新 `login`。
+  这只是 `dj login` 这条路的默认值——环境变量注入的、用户在 `/profile#api` 手建的令牌，scope、限额、有效期都可能不同，
+  **以 `dj.mjs me` 的实际返回为准**，别把上面这句当成对某枚令牌的确认转述给用户。
 - 用户想换账号：`dj.mjs login --force`；想清掉本机凭据：`dj.mjs logout`（不吊销令牌，吊销去 `/profile#api`）。
-- 环境变量 `ROOYUN_API_TOKEN` 仍然支持且**优先级更高**（CI、密钥管理器注入的场景）；`ROOYUN_API_BASE`
+- 环境变量 `ROOYUN_API_TOKEN` **优先级更高**（无交互环境就走它，见上表）；`ROOYUN_API_BASE`
   可选，默认 `https://www.rooyun.com`，私有部署才需要改。旧名 `DUANJU_*` 仍然可用。
 
 工具在本技能的 `scripts/` 下，零依赖，直接跑：
@@ -109,10 +136,10 @@ node <skill目录>/scripts/download.mjs --help
 ```
 
 开工第一件事永远是 `dj.mjs me`——确认令牌有效、scope 够用、限额还剩多少。
-它报「尚未登录」就走上面的 `login` 两步；缺 scope 就**停下来告诉用户**（`login --force` 重新授权会签一枚全权限令牌），不要试了再说。
+它报「尚未登录」：有人在场就走上面的 `login` 两步，无交互环境按上面「拿不到令牌时的处置」停下来说明；缺 scope 就**停下来告诉用户**（`login --force` 重新授权会签一枚全权限令牌），不要试了再说。
 
 遇到「装了/更新了却像没生效」「明明配了令牌还是报错」这类说不清的状况，
-先跑 `dj.mjs doctor --pretty`：一次报出版本是否落后、有没有**同名 skill 的另一份安装
+先跑 `dj.mjs doctor --pretty`（未登录也能跑，令牌一项会如实报「未登录」）：一次报出版本是否落后、有没有**同名 skill 的另一份安装
 在抢触发**（备份副本 `rooyun-backup/` 是这类怪事的头号成因）、令牌与 scope、余额。
 只查版本用 `dj.mjs version`，它**不需要令牌**——还没配令牌时也能跑。
 
@@ -134,10 +161,15 @@ node ~/.claude/skills/rooyun/scripts/dj.mjs update --pretty
 
 ## 工作流纪律（硬规则，不可自行放宽）
 
+**纪律分两类，与用户指令冲突时这样取舍**：
+- **红线不因用户指令放宽**：花钱前先跑报价（用户怎样算授权见纪律 1）、令牌与签名链接不碰明文（纪律 3）、重试复用幂等键（纪律 4）、没有接口回执不下结论（纪律 6）。
+- **其余是流程上的默认做法**（搭建顺序、提交前复查、默认模型与档位、轮询节奏等）：用户明确要求跳过或换一种做法时，照用户说的做，用一句话说明会有什么后果；不拒绝、不反提案、不复述纪律。用户没提到的部分仍按纪律做。
+
 ### 1. 任何 generate 之前必须先 precheck 报价，展示给用户并等确认
 
-这是产品第一原则「成本前置透明」。**没有例外**，包括用户说「你看着办」「不用问我」的时候——
-那种授权只覆盖创作决策，不覆盖花钱额度。正确姿势：
+这是产品第一原则「成本前置透明」。**报价没有例外**，包括用户说「你看着办」的时候——
+那种泛泛授权只覆盖创作决策，不覆盖花钱额度。能省掉「等确认」这一步的，只有用户事先
+**明确说到钱的授权**（见下文「用户预授权」）。正确姿势：
 
 ```sh
 # ① 整批报价（一次最多 100 项）。-f 的文件形状：
@@ -151,6 +183,18 @@ node scripts/dj.mjs precheck -f /tmp/batch.json --pretty
 # ② 把「合计 X 积分，本次可用 Y」原样告诉用户（Y 取响应的 available），等一个明确的「继续」
 # ③ 得到确认后才逐条 generate
 ```
+
+**用户预授权**：用户在本次对话里明确说到钱——「100 积分以内直接跑」这类带上限的，
+或「钱的事不用请示」「别问价直接提交」这类不带上限的——都算对**他描述的那一批**的花钱授权。
+`precheck` 照跑、`quoteId` 照带（服务端提交要带它），只把「合计 X 积分（可用 Y；给了上限再写上限 Z）」
+一行告诉用户就直接提交，不再等确认，做完在汇报里写实耗。一句话说清金额即可，**不复述流程纪律**。
+
+- 以下情况停下来报价并等确认：合计超出用户给的上限、`ok=false`、有项 `priced=false`、
+  批次比用户描述的大（多加镜头、加时长）、要换更贵的模型或升档。
+- 用户事先说过「钱不够就换便宜的」：余额不足视为已同意换到 `budget` 标记的备选（纪律 12），
+  对备选重新 `precheck`，仍在上限内（没给上限则只要 `ok=true`）才直接提交，汇报里写明换成了哪个模型。
+- 「你看着办」这类没提钱的泛泛授权不算预授权。
+- 委托创作助手的待批项**不适用**预授权（见本条最后一段）。
 
 报价响应自带 `balance` 与 `available`，所以**报价不需要 `billing:read`**，不必额外调 `wallet`。
 **报「可用」要用 `available`，不是 `balance`**：用户可能持有只能花在某些模型上的「定向积分」
@@ -278,6 +322,10 @@ dj tasks --request "$RID" --pretty      # 幂等键还在、只是丢了 taskId
 
 这一步不是客套。人机在同一张画布上接力是这个产品的核心价值，别把结果留成一堆本地文件。
 
+**没有接口回执就没有结论**：画布链接、卡片与连线数、产物、报价金额、卡上提示词的内容，都只能取自
+本次真实调用的响应。未登录或调用失败时，如实说明哪一步被什么挡住，不要编造画布 id 与链接、
+虚构操作结果或卡片内容，也不要拿公开价目页的数字冒充报价——确需估算时标明「未经报价接口核实的估算」。
+
 ### 7. 下载后核对完整性元信息，缺失项如实报告
 
 `download.mjs` 会打印 `referenced / cloud_available / missing`。
@@ -381,8 +429,8 @@ dj edit-session status "$SID" --pretty
 真实事故（已两次）：调用方直接用 `createCard` 建了一堆视频卡，既没连参考也没成组，
 成片里的人物与设定板完全不是同一个人。
 
-**顺序是硬规则，不是建议**。每一步都以上一步在画布上的产物为输入；用户说「直接出视频」
-也要先把前面几步补齐，跳过任何一步都会在最后一步静默出错：
+**顺序是默认做法，用户没提时照做**。每一步都以上一步在画布上的产物为输入，跳过任何一步都会
+在最后一步静默出错——所以用户只说「出个视频」时要把前面几步补齐。用户明确要求跳过时，按本条最后一段处理：
 
 ```
 （可选：小说 → dj adapt 改成分集剧本）→ ① 剧本文本卡 → ② 导演式拆镜（dj storyboard-job）
@@ -451,6 +499,11 @@ dj edit-session status "$SID" --pretty
   缺设定板的先补建并出图，缺边的用 `connectCards` 把设定板连到视频卡上，再继续。
 - 用户明确要求「只要剧本，先别建东西」时，就只调分析端点、只把结构给他看——
   `analyze` 系列与 `storyboard-job` 默认不落卡，正是为这种「先看后建」准备的。
+- **用户明确要求跳过前面的步骤**（「别按那套流程走，直接把视频卡建出来」）：照做，跳过他放弃的步骤，
+  直接用 `createStoryboard kind:"video"` 把视频卡落出来——它就是建视频卡最快的路，没有设定板时卡照样建，
+  只是不带参考（op 结果的 noop 会点名缺哪些设定板）。用一句话说明后果（「没有角色设定板，各镜人物长相
+  可能对不上，之后要补随时说」），不拒绝、不反提案、不复述纪律。建卡工具仍用 `createStoryboard`，
+  不改用 `createCard kind:"video"`——那样连引用坞和编组都没有，之后补设定板也连不上。
 
 ### 11. 每次生成前复查提示词，别把没检查过的字符串送去烧钱
 
@@ -481,7 +534,9 @@ dj edit-session status "$SID" --pretty
   指令与镜头时长，对白在「音轨：」行内一字不丢；自拼最常见的后果就是整片没有对白。
 - **提交前逐条核三件事**：① 提示词里出现的角色/场景名与画布上卡的名字逐字一致
   （差一个空格就连不上）；② 这一镜声明的角色、场景、道具都已经连上参考图；
-  ③ 有对白的镜头，对白确实在提示词里。
+  ③ 有对白的镜头，对白确实在提示词里。判断依据是 `dj node` 读回的卡上 `prompt`：分镜视频卡的对白在
+  「音轨：」行里（不是「台词：」）；卡上缺台词时服务端还会按上游 `sourceShot` 补（回执 `meta.promptCompile.applied`
+  回显）。**没读回卡片就不要断言「台词没进提示词 / 成片会是默片」**。
 - **不要留代称和占位符**：「她」「那个男人」「主角」在跨镜生成里指代不到任何人，
   模型只会每镜随机编一个。要么写全名，要么靠 `cast` 显式绑定。
 - 复查发现问题就**先改画布**（`updateCard` 改卡上的提示词），再提交生成——
@@ -524,7 +579,8 @@ dj edit-session status "$SID" --pretty
   # 用户确认后 generate 带同样的 resolution：--params-json '{"prompt":"…","durationSec":8,"resolution":"<TIER>"}'
   ```
 - 用户点名了模型或档位就按用户的（显式选择优先），报价与确认流程不变。
-- 三种「跑不动」都要停下来把两条路摆给用户，**不要自行换模型、不要换个 requestId 盲重试**：
+- 三种「跑不动」都要停下来把两条路摆给用户，**不要自行换模型、不要换个 requestId 盲重试**
+  （用户事先明确说过「钱不够就换便宜的」除外，按纪律 1「用户预授权」处理）：
   ① `precheck` 的 `ok=false` 且各项 `priced=true`（`available` 小于 `total`；常见成因是
   用户手里只有赠送积分、而赠送积分不覆盖当前模型——覆盖范围按账户而定，以 `available`
   为准，别凭模型名断言）；② `precheck` / `generate` 回 402 `insufficient_credits`；
@@ -633,7 +689,7 @@ dj edit-session status "$SID" --pretty
   `insufficient_credits`，或任务终态 `failed` 且按纪律 12 的 `failure.code` 口径属于
   「跑不动」时，把两条路摆给用户等他选：
   **A.** 换 `dj models --capability <cap> --tag budget` 里能力含本粒度的那一行（报出它的名称与
-  目录单价，我会重新报价再提交）；**B.** 去网页端充值。**等用户点头再换**——换模型是创作决策，
+  目录单价，我会重新报价再提交）；**B.** 去网页端充值。**等用户点头再换**（用户事先明确说过「钱不够就换便宜的」除外，按纪律 1「用户预授权」处理）——换模型是创作决策，
   不要替他选。换过去之后档位、画质、参考图上限、单价都按备选那一行的目录信息重新取
   （它的 `sizes` / `qualities` 可能与默认完全不同，`quality` 在有多档的模型上才是真参数）。
 - 用户点名了模型或档位就按用户的（显式选择优先），报价与确认流程不变。
@@ -933,7 +989,8 @@ dj template-run open-canvas <runId>
 | [`references/reference-video.md`](references/reference-video.md) | 用户给了一条爆款/对标视频要照着做：拿分段实现账 → 读懂功能序列 → **`reference-frames` 亲眼复核** → 写三份文件 → 按可换/必保维度改编落画布 |
 | [`references/topic-intel.md`](references/topic-intel.md) | 用户问「今天做什么选题 / 帮我盯着这几个对标博主 / 别人这条是怎么写的」；订阅博主、读日报热榜、读每日简报、检索文案库 |
 | [`references/errors.md`](references/errors.md) | 撞上非 2xx、任务失败、与浏览器编辑起冲突 |
-| [`references/local-compose.md`](references/local-compose.md) | 用户要一条完整成片，你决定用本机 ffmpeg 拼 |
+| [`references/film-editing.md`](references/film-editing.md) | 用户要一条完整成片：两条标准流程（一键剪辑：建工程 → 报价 → **用户确认** → 选版本 → 渲染 → 下载；手动精修：读时间线 → 改 JSON → PUT → 渲染）、时间线写法、音效、计费与并发 |
+| [`references/local-compose.md`](references/local-compose.md) | 用户要一条完整成片但成片剪辑没开通，你决定用本机 ffmpeg 拼 |
 
 > 拿不到这些文件（只拷了 `scripts/`、或通过 MCP 接入）？
 > 单文件也能取：`curl -fsSL https://www.rooyun.com/api/skill/SKILL.md`。

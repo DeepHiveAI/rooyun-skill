@@ -92,6 +92,9 @@ HTTP 状态码恒为 200**，真实状态码改放在信封的 `meta.httpStatus`
 | `agent_run_unavailable` | 403 | 创作助手对这个账号暂不可用（灰度 / 平台暂停）。令牌没问题，重建令牌没用：如实告诉用户，改用原子命令（ops + 逐项 generate）或稍后再试 |
 | `agent_run_limit_exceeded` | 429 | 这枚令牌的委托 run 数量到上限。**未执行、没有扣费**。`meta.kind=daily_runs`（今天新建满 30 个）→ 在已有 run 上 `dj agent-run steer` 继续或明天再开；`active_runs`（同时在跑满 3 个）→ `dj agent-run get <runId> --wait` 等其中一个这一轮跑完。别换令牌绕过 |
 | `template_runs_disabled` | 403 | 按模板出片还没对这个账号开放（灰度）。**未执行、没有扣费**。令牌没问题、重建令牌没用：如实告诉用户；已有作业照样能查、能取消 |
+| `film_editor_unavailable` | 403 | 成片剪辑（或一键剪辑）还没对这个账号开放（灰度）。令牌没问题、重建令牌没用：如实告诉用户，改用剪映草稿导出或本地 ffmpeg 拼接 |
+| `revision_conflict` | 409 | 剪辑工程已被别处改过，请求带的 revision 不是最新。**未写入**：`dj edit get` 读最新时间线（`meta.latestRevision`），合并你的改动后再 put，别拿旧时间线覆盖 |
+| `edit_job_active` | 409 | 同类剪辑任务（渲染 / 字幕 / 一键剪辑）在跑的已满。**未提交、没有扣费**：等 `meta.statusUrl` 那条结束再发 |
 | `template_version_superseded` | 409 | 指定的模板版本不是当前版本（`meta.currentVersion`）。**未执行、没有扣费**。`dj templates get` 看新版输入有没有变，按当前版本重新报价确认 |
 | `template_input_invalid` | 422 | 模板输入不合法（缺必填 / 未知键 / 类型不符 / 素材不属于你 / 选项值不在可选值里）。**未执行、没有扣费**。按 `meta.issues` 逐条改，数字选项用 `--input key:=10` |
 | `template_not_runnable` | 422 | 模板当前没法在服务端执行（`meta.reason`）。**未执行、没有扣费**。不是参数问题，换模板或把原因码告诉平台方 |

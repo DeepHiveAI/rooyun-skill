@@ -2,11 +2,11 @@
 name: rooyun-cli
 display_name: RooYun 命令行工具箱
 display_name_en: RooYun CLI Toolbox
-description_zh: RooYun 精简版（自由模式）：只告诉智能体终端里的 dj.mjs 能调哪些能力——文生图、图生图、图生视频、首尾帧、参考生视频、数字人口播、配音、音乐、音效、视频高清、上传与下载素材、站内一键应用，以及可选的画布读写和平台 LLM 辅助。不预设创作流程，提示词原样提交，用哪个模型由用户决定。生成会花积分，任何生成前先报价并等用户确认。与完整版 RooYun 二选一安装。
+description_zh: RooYun 精简版（自由模式）：只告诉智能体终端里的 dj.mjs 能调哪些能力——文生图、图生图、图生视频、首尾帧、参考生视频、数字人口播、配音、音乐、音效、视频高清、上传与下载素材、站内一键应用，以及可选的画布读写和平台 LLM 辅助。不预设创作流程，提示词原样提交，用哪个模型由用户决定。生成会花积分，任何生成前先报价，用户确认或事先明确授权花钱后才提交。与完整版 RooYun 二选一安装。
 description_en: Lightweight free-form RooYun toolbox - tells the agent which capabilities the bundled dj.mjs CLI exposes - text-to-image, image editing, image-to-video, first/last frame, reference video, talking avatar, voice-over, music, sound effects, upscaling, asset upload and download, one-click apps, plus optional canvas access and platform LLM helpers. No fixed workflow - prompts are sent verbatim and the user picks the model. Generation spends credits; every paid step is quoted and confirmed first. Install either this or the full RooYun skill, not both.
-version: 1.65.1
-releasedAt: 2026-11-26
-description: RooYun 精简版（CLI 自由模式）：只告诉你终端里的 dj.mjs 能调哪些能力、各产出什么——文生图、图生图/编辑、图生视频、首尾帧、参考图生视频、数字人口播、配音、音乐、音效、视频高清、视频转白模、上传素材、下载产物，以及可选的画布读写和平台 LLM 辅助（提示词优化、参考图/参考片反推提示词、剧本拆解）。不预设创作流程：提示词怎么写、先做什么后做什么、用哪个模型、要不要画布，全由用户决定。当用户说「用 RooYun 生成一张图 / 一段视频」「我自己写提示词」「别走固定流程」「直接调 RooYun 的工具」「rooyun-cli」，或提到 RooYun、ROOYUN_API_TOKEN 且想自己掌控创作时使用。生成会花用户的真钱，任何生成前先报价并等用户确认。
+version: 1.68.0
+releasedAt: 2026-11-29
+description: RooYun 精简版（CLI 自由模式）：只告诉你终端里的 dj.mjs 能调哪些能力、各产出什么——文生图、图生图/编辑、图生视频、首尾帧、参考图生视频、数字人口播、配音、音乐、音效、视频高清、视频转白模、上传素材、下载产物，以及可选的画布读写和平台 LLM 辅助（提示词优化、参考图/参考片反推提示词、剧本拆解）。不预设创作流程：提示词怎么写、先做什么后做什么、用哪个模型、要不要画布，全由用户决定。当用户说「用 RooYun 生成一张图 / 一段视频」「我自己写提示词」「别走固定流程」「直接调 RooYun 的工具」「rooyun-cli」，或提到 RooYun、ROOYUN_API_TOKEN 且想自己掌控创作时使用。生成会花用户的真钱，任何生成前先报价，用户确认或事先明确授权花钱后才提交。
 ---
 
 # RooYun · CLI 自由模式
@@ -36,7 +36,11 @@ dj me --pretty  # 开工第一件事：确认令牌有效、scope 够用
 ```
 
 令牌保存在本机 `~/.rooyun/credentials.json`，之后每条命令自动带上。环境变量 `ROOYUN_API_TOKEN`
-优先级更高；`ROOYUN_API_BASE` 默认 `https://www.rooyun.com`。说不清的怪状况先跑 `dj doctor --pretty`；
+优先级更高。**无交互 / 沙箱 / 自动化环境**（没人能点授权）走环境变量：由运行环境注入 `ROOYUN_API_TOKEN`
+（网页端 `/profile#api` 创建令牌），不要反复重跑 `login` 把授权码耗到过期；拿不到令牌就停下来说明被挡住的步骤，
+**不编造任何接口结果**（画布链接、产物、报价都只取自真实响应，估算要标明「未经报价接口核实」）。
+`dj models` 未登录也能查公开模型目录与单价（与官网价目页同口径），没令牌时据此答「用哪个模型、多少钱」。
+`dj login` 签的令牌默认全权限、不限额、365 天，别的来路的令牌以 `dj me` 为准。`ROOYUN_API_BASE` 默认 `https://www.rooyun.com`。说不清的怪状况先跑 `dj doctor --pretty`；
 `dj` 落后时会自动更新自己（`ROOYUN_SKILL_AUTO_UPDATE=0` 关闭）；看到「线上已是 vX」的提醒就 `dj update --pretty`。每条命令的完整参数：`dj --help`。
 
 ## 四条铁律（只有这四条，不可放宽）
@@ -53,6 +57,9 @@ dj precheck -f /tmp/batch.json --pretty   # 整批（≤100 项）：{"items":[{
 配音的 `text`、参考视频与 `referenceAudioMode`，提示词等其余键会被忽略。
 看 `ok` 与每项的 `priced`，任一为假就别提交。用户确认的是**这一批**；批次变大、换更贵的模型、
 加时长都要重新报价。「你看着办」只授权创作决策，不授权花钱。
+用户明确说到钱（「100 积分以内直接跑」或「钱的事不用请示」）时算预授权：报价照跑、凭证照带，
+只报一行「合计 X（可用 Y，给了上限再写上限）」就提交，做完报实耗；超上限、`ok=false`、未配价、
+批次比用户说的大或换更贵的模型时再停下等确认。没提钱的「你看着办」不算。
 
 ### 2. 每个生成任务一个幂等键，重试复用同一个
 
@@ -78,7 +85,8 @@ dj generate --request-id "$RID" --model … --capability … --params-json '{…
 你自己判的「死」不退钱。
 
 > 跑不动（`ok=false` / 402 `insufficient_credits` / 任务 `failed`）时，**别自己换模型或降档重试**——
-> 把选项（换哪个模型、多少钱 / 去充值）摆给用户，让他选。换模型是创作决策，归用户。
+> 把选项（换哪个模型、多少钱 / 去充值）摆给用户，让他选。换模型是创作决策，归用户。用户事先明确说过
+> 「钱不够就换便宜的」除外：换目录里 `budget` 标记的那一行，重新报价，仍在上限内才提交，汇报里写明换成了谁。
 
 ## 能力地图：想要什么 → 调什么
 

@@ -23,6 +23,7 @@ import {
   openSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -51,7 +52,7 @@ const DEFAULT_BASE = "https://www.rooyun.com";
  *
  * 它不是第二个真相源：生成脚本从 SKILL.md 派生写入，两处不一致时构建就红。
  */
-const EMBEDDED_SKILL_VERSION = "1.65.1";
+const EMBEDDED_SKILL_VERSION = "1.68.0";
 
 /**
  * 单次 HTTP 请求的**空闲**超时（毫秒）：两次收到字节之间允许的最大间隔，
@@ -309,7 +310,8 @@ function readToken(base) {
         "dj: 尚未登录。运行一次：",
         `    node ${skillScriptPath()} login`,
         "  它会打开浏览器让用户点「授权」，令牌自动保存到本机（~/.rooyun/credentials.json）。",
-        "  也可以用环境变量 ROOYUN_API_TOKEN 注入；切勿把令牌写进代码、日志或对话。",
+        "  无交互 / 沙箱环境（没人能点授权）：由运行环境注入环境变量 ROOYUN_API_TOKEN（网页端 /profile#api 创建令牌），",
+        "  别反复重跑 login；切勿把令牌写进代码、日志或对话。",
         "",
       ].join("\n"),
     );
@@ -380,7 +382,8 @@ async function readBodyWithProgress(response, onProgress) {
 /** 每个 v1 请求都带的头：鉴权、自报版本、终端用户标记（JSON 请求与 CSV 下载共用一处，免得两边漂移） */
 function requestHeaders(ctx, accept = "application/json") {
   return {
-    authorization: `Bearer ${ctx.token}`,
+    // 没有令牌（只有 TOKEN_OPTIONAL_COMMANDS 会走到这里）就不带鉴权头：带个空 Bearer 服务端会判 401
+    ...(ctx.token ? { authorization: `Bearer ${ctx.token}` } : {}),
     accept,
     // 自报本地 skill 版本：落后时服务端在错误的 suggestion / meta.skillUpdate 里提示更新
     "x-rooyun-skill-version": localSkillVersion(),
@@ -878,6 +881,12 @@ function hintFor(status, code, meta, error) {
       return meta?.kind === "daily_runs"
         ? "这枚令牌今天新建的委托 run 已到上限（本次未执行、未扣费）→ 别再开新 run：在已有的 run 上 `dj.mjs agent-run steer <runId> \"…\" --yes` 继续，或明天（北京时间）再开。别换令牌绕过。"
         : "这枚令牌同时在跑的委托 run 已到上限（本次未执行、未扣费）→ 先 `dj.mjs agent-run get <runId> --wait` 等其中一个这一轮跑完再起。别换令牌绕过。";
+    case "revision_conflict":
+      return `剪辑工程已被别处改过${meta?.latestRevision ? `（最新 revision=${meta.latestRevision}）` : ""}（本次未写入）→ \`dj.mjs edit get <projectId> --out tl.json\` 读最新时间线、把你的改动合并上去再 put；别拿旧时间线直接覆盖。`;
+    case "film_editor_unavailable":
+      return "成片剪辑（或一键剪辑）还没对这个账号开放（灰度）。令牌没问题、重建也没用 → 如实告诉用户；要交成片可改用剪映草稿导出（download.mjs --jianying）或本地 ffmpeg 拼接。";
+    case "edit_job_active":
+      return "同类剪辑任务在跑的已满（本次未提交、未扣费）→ 等 meta.statusUrl 那条到终态再发，别换令牌绕、别密集重试。";
     case "template_runs_disabled":
       return "按模板出片的开放 API 还没对这个账号开放（灰度；本次未执行、未扣费）。令牌与 scope 都没问题、重建令牌也没用 → 如实告诉用户暂未开放；已有作业照样能查、能取消。";
     case "template_version_superseded":
@@ -2305,6 +2314,19 @@ async function cmdModels(ctx, { flags }) {
     fail(`--tag 只能是：${MODEL_TAGS.join(" / ")}`);
   }
   const result = await request(ctx, "GET", `/models${qs({ capability })}`);
+  if (!ctx.token) {
+    // 未登录：服务端（OpenAPI 2.73.0 起）按公开访客出目录；更早的服务端仍要令牌，给一句人话别只甩 401
+    if (result.status === 401) {
+      fail(
+        "未登录，且这个站点的模型目录还不支持免令牌读取。" +
+          "注入 ROOYUN_API_TOKEN（网页端 /profile#api 创建）或运行 dj login 后再查",
+      );
+    }
+    process.stderr.write(
+      "dj: 未登录，以下是公开价目（与官网价目页同口径）：不含只对部分账号开放的模型，也没有可用积分。" +
+        "真实报价（precheck）与生成需要令牌。\n",
+    );
+  }
   handle(ctx, typeof tag === "string" ? filterModelsByTag(result, tag) : result, pretty.models);
 }
 
@@ -4048,8 +4070,59 @@ async function fetchRemoteSkillMeta(base, variant = "full") {
 }
 
 /**
- * 同名 skill 冲突检测：扫 dj.mjs 所在 skill 目录的兄弟目录，找出同样声明
- * `name: rooyun` 的其它安装。
+ * 各家宿主的 skills 根目录（用户级 + 当前工程级）。只扫兄弟目录会漏掉「装在另一个宿主目录里」
+ * 的副本——同一台机器上 Claude Code 与 Codex、WorkBuddy 各装一份时，它们同样会互相抢触发。
+ */
+function skillRootsToScan(selfDir) {
+  const home = homedir();
+  const cwd = process.cwd();
+  const hosts = [".claude", ".codex", ".agents", ".workbuddy", ".cursor"];
+  return [
+    pathDirname(selfDir),
+    ...hosts.map((h) => pathJoin(home, h, "skills")),
+    ...hosts.map((h) => pathJoin(cwd, h, "skills")),
+  ];
+}
+
+function realOrSelf(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+/** 读某个目录下的 SKILL.md，是 RooYun skill 就返回冲突项，否则 null */
+function rooyunSkillAt(dir) {
+  let content = "";
+  try {
+    content = readFileSync(pathJoin(dir, "SKILL.md"), "utf8");
+  } catch {
+    return null;
+  }
+  const name = content.match(/^name:\s*(rooyun|rooyun-cli)\s*$/m)?.[1];
+  if (!name) return null;
+  return {
+    dir,
+    name,
+    version: content.match(/^version:\s*(.+)$/m)?.[1]?.trim() ?? "（无版本号）",
+  };
+}
+
+/** 列出某个根目录下的子目录（解析软链后的真实路径）；目录不存在返回空 */
+function childDirsOf(parent) {
+  try {
+    return readdirSync(parent, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+      .map((entry) => realOrSelf(pathJoin(parent, entry.name)));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 同名 skill 冲突检测：扫 dj.mjs 所在 skill 目录的兄弟目录与各宿主的 skills 根目录
+ * （见 skillRootsToScan），找出同样声明 `name: rooyun` / `rooyun-cli` 的其它安装。
  *
  * 存在意义：备份副本（`rooyun-backup/`、`rooyun.old/`）里的 SKILL.md 往往
  * **name 字段照抄**，于是同一个技能名有两份定义，触发时用哪份全看运气——
@@ -4061,27 +4134,14 @@ async function fetchRemoteSkillMeta(base, variant = "full") {
  */
 function detectSkillConflicts() {
   try {
-    const selfDir = fileURLToPath(new URL("..", import.meta.url)).replace(/\/+$/, "");
-    const parent = pathDirname(selfDir);
+    const selfDir = realOrSelf(fileURLToPath(new URL("..", import.meta.url)).replace(/\/+$/, ""));
+    const seen = new Set([selfDir]);
     const conflicts = [];
-    for (const entry of readdirSync(parent, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const dir = `${parent}/${entry.name}`;
-      if (dir === selfDir) continue;
-      let content = "";
-      try {
-        content = readFileSync(`${dir}/SKILL.md`, "utf8");
-      } catch {
-        continue;
-      }
-      const name = content.match(/^name:\s*(rooyun|rooyun-cli)\s*$/m)?.[1];
-      if (name) {
-        conflicts.push({
-          dir,
-          name,
-          version: content.match(/^version:\s*(.+)$/m)?.[1]?.trim() ?? "（无版本号）",
-        });
-      }
+    for (const dir of skillRootsToScan(selfDir).flatMap(childDirsOf)) {
+      if (seen.has(dir)) continue;
+      seen.add(dir);
+      const hit = rooyunSkillAt(dir);
+      if (hit) conflicts.push(hit);
     }
     return conflicts;
   } catch {
@@ -4089,7 +4149,6 @@ function detectSkillConflicts() {
   }
 }
 
-/** 本地版本 vs 线上版本的判定（纯字符串比对，不做 semver 大小比较） */
 // ---------------------------------------------------------------------------
 // 选题情报：雷达 / 简报 / 文案库
 //
@@ -4403,16 +4462,28 @@ async function cmdCopy(ctx, { positional, flags }) {
   );
 }
 
+/**
+ * 本地版本 vs 线上版本的判定：按 x.y.z 数值比大小（isNewerVersion）。
+ * 只有线上**更新**时才提示更新——本地比线上新（预发 / 开发中的版本）时照旧提示「请更新」
+ * 等于引导用户降级。版本号形态不对、比不出大小时按「不一致」处理，给出更新指引但不断言谁新。
+ */
 function versionVerdict(local, remote) {
   if (!local) return { ok: false, text: "本地 SKILL.md 读不到，无法判断版本" };
   if (!remote) return { ok: true, text: `本地 v${local.version}（线上版本拉取失败，跳过比对）` };
   if (local.version === remote.version) {
     return { ok: true, text: `本地 v${local.version} = 线上 v${remote.version}，已是最新` };
   }
+  if (isNewerVersion(local.version, remote.version)) {
+    return {
+      ok: true,
+      text: `本地 v${local.version} 比线上 v${remote.version} 新（预发或开发中的版本），无需更新，不要降级`,
+    };
+  }
+  const relation = isNewerVersion(remote.version, local.version) ? "落后于" : "≠";
   return {
     ok: false,
     text:
-      `本地 v${local.version} ≠ 线上 v${remote.version}，请重新下载分发包更新：\n` +
+      `本地 v${local.version} ${relation}线上 v${remote.version}，运行 dj update 更新；或重新下载分发包：\n` +
       // URL 加引号：精简版地址带 `?`，zsh 不加引号会当通配符报 no matches found
       `      curl -fsSL "${skillBundleUrl("<base>", local.variant)}" -o rooyun-skill.zip && unzip -o rooyun-skill.zip -d ~/.claude/skills/`,
   };
@@ -4426,7 +4497,9 @@ async function cmdVersion(ctx, { flags }) {
   const payload = {
     local: local ?? null,
     remote: remote ?? null,
-    upToDate: Boolean(local && remote && local.version === remote.version),
+    upToDate: Boolean(
+      local && remote && (local.version === remote.version || isNewerVersion(local.version, remote.version)),
+    ),
     base: ctx.base,
   };
   if (flags.pretty) {
@@ -4554,7 +4627,18 @@ async function cmdDoctor(ctx, { flags }) {
           `\n      完整版与精简版二选一：要固定工程流程留 rooyun，要自己掌控提示词与流程留 rooyun-cli`,
   });
 
-  // ③ 令牌来源（环境变量 or dj login 写下的凭据文件）
+  // ③ 令牌来源（环境变量 or dj login 写下的凭据文件）；未登录时如实报，后两项跳过
+  if (!ctx.token) {
+    checks.push({
+      name: "令牌来源",
+      ok: false,
+      detail:
+        "未登录：环境变量 ROOYUN_API_TOKEN 为空，本机也没有 dj login 保存的凭据。" +
+        "有人能点授权就运行 dj login；无交互 / 沙箱环境请由运行环境注入 ROOYUN_API_TOKEN（网页端 /profile#api 创建令牌）",
+    });
+    reportDoctor(ctx, flags, checks);
+    return;
+  }
   checks.push({
     name: "令牌来源",
     ok: true,
@@ -4609,6 +4693,11 @@ async function cmdDoctor(ctx, { flags }) {
     }
   }
 
+  reportDoctor(ctx, flags, checks);
+}
+
+/** doctor 的输出与退出码：任一项不通过即非零退出 */
+function reportDoctor(ctx, flags, checks) {
   const allOk = checks.every((c) => c.ok);
   if (flags.pretty) {
     process.stdout.write(
@@ -4635,6 +4724,7 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
 
 环境变量（可选；设了就优先于本机凭据文件）：
   ROOYUN_API_TOKEN   个人访问令牌。只从环境读，永不打印。旧名 DUANJU_API_TOKEN 仍然可用。
+                     无交互 / 沙箱环境（没人能点授权）走这条：由运行环境注入，令牌在网页端 /profile#api 创建
   ROOYUN_API_BASE    站点地址，默认 ${DEFAULT_BASE}（旧名 DUANJU_API_BASE 仍然可用）
   ROOYUN_END_USER    终端用户标记（同 --end-user），共用一个账号服务多个用户时用
 
@@ -4657,9 +4747,9 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
   uuid                                  生成一个 uuid（用作 generate 的幂等键 requestId）
   version                               本地 skill 版本 + 与线上比对（**不需令牌**）
   update [--force] [--dry-run]          把线上最新 skill 覆盖到本地安装目录（**不需令牌**）
-  doctor                                一键自检：版本 / 同名安装冲突 / 令牌 scope / 余额
+  doctor                                一键自检：版本 / 同名安装冲突 / 令牌 scope / 余额（未登录也能跑）
                                         「更新了却没生效」「明明配了令牌却报错」先跑它
-  models [--capability <cap>] [--tag default|budget]
+  models [--capability <cap>] [--tag default|budget]   （未登录也能查公开价目）
                                        模型目录与单价（pricing 为 null = 未配价，提交必被拒）；
                                        --tag default 只看默认模型、--tag budget 只看低价备选
   voices [--q <关键词>] [--limit N] [--offset N]
@@ -5013,6 +5103,19 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
                                         单条视频 → 爆款复刻蓝图（站内「爆款复刻」同款报告）
                                         ★收费：先 --quote 报价、等用户确认再正式提交；缓存命中免费
   video-analysis <analysisId> [--out report.json]   查一次单视频分析（不等，免费）
+  edit create (--canvas <id> --group <groupId> | --assets <id,id…> | --upload <assetId>) [--title …]
+                                        建剪辑工程：主轨按顺序铺好（免费）。之后二选一：
+  edit auto <projectId> [--duration auto|15|30|60] [--style tight|sell|slow] [--versions 1-3] [--dry-run | --yes]
+                                        AI 一键剪辑出 1–3 版（★收费：默认只报价，用户确认后加 --yes 提交并等结果）
+  edit auto-get <projectId> <jobId>     查一键剪辑结果；edit apply <projectId> <jobId> --version A --revision <n> 采用一版
+  edit get <projectId> [--out tl.json]  读时间线；edit put <projectId> --revision <n> --file tl.json 整体写回（手动精修）
+  edit captions <projectId> [--script lines.txt] [--style outline|box|karaoke]   识别字幕写进字幕轨（免费，等到结束）
+  edit render <projectId> [--dry-run] [--no-wait] [--timeout <秒>]   云端渲染成片（首期免费）；done 后
+                                        download.mjs 按 result.assetId 取件；edit render-get <projectId> <renderId> 续查
+  edit tts <projectId> (--texts <id,…> | --caption <clipId> [--cues 0-5]) --voice <voiceId> [--speed 1.2] [--dry-run | --yes]
+                                        朗读：文字 / 字幕合成配音（★收费：不带 --yes 只报价）；--yes 提交并等配音出来，
+                                        回执每段 { startMs, assetId, durationMs }，放进 voice 轨后 edit put；edit tts-get <projectId> <taskIds> 续查
+  sfx [关键词…] [--category …] [--mood …] [--max-ms …]   检索平台音效（免费），assetId 写进时间线 sfx 轨
   recreate <canvasId> (--analysis <analysisId> [--duration <秒>] | --file body.json)
                                         蓝图一次落卡（免费、不触发生成）；出片后用
                                         download.mjs --jianying <canvasId> --group <groupId> 导出剪映草稿
@@ -7415,6 +7518,313 @@ async function cmdWebhookSecret(ctx, { flags }) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 成片剪辑（OpenAPI 2.65.0：/edit-projects、/captions、/sfx）
+// ---------------------------------------------------------------------------
+
+/** 剪辑任务轮询节拍：渲染 / 字幕通常几十秒到几分钟 */
+const EDIT_POLL_MS = 5_000;
+const EDIT_POLL_MAX_MS = 30_000;
+const DEFAULT_EDIT_TIMEOUT_S = 900;
+
+/** 取工程 id 位置参数 */
+function editProjectArg(positional, sub) {
+  const id = positional[1];
+  if (typeof id !== "string" || !id) fail(`edit ${sub} 需要 projectId`);
+  return id;
+}
+
+/** 轮询一个剪辑任务到终态（done → 退出码 0；failed → 7；超时 → 6，任务仍在跑） */
+async function pollEditJob(ctx, flags, path, resumeHint) {
+  if (flags["no-wait"]) {
+    handle(ctx, await request(ctx, "GET", path));
+    return;
+  }
+  const deadline = Date.now() + intFlag(flags, "timeout", DEFAULT_EDIT_TIMEOUT_S) * 1000;
+  let interval = EDIT_POLL_MS;
+  let last = null;
+  for (;;) {
+    const result = await request(ctx, "GET", path);
+    if (result.status === 429) {
+      interval = Math.min(interval * 2, EDIT_POLL_MAX_MS);
+    } else if (result.status < 200 || result.status >= 300 || !result.envelope?.ok) {
+      handle(ctx, result);
+      return;
+    } else {
+      last = result;
+      const status = result.envelope.data?.status;
+      if (status === "done" || status === "failed") {
+        emit(ctx, result.envelope);
+        process.exit(status === "failed" ? EXIT.taskNotSucceeded : EXIT.ok);
+      }
+      if (ctx.pretty) process.stderr.write(`dj: ${status}，${interval}ms 后再查\n`);
+    }
+    if (Date.now() + interval > deadline) break;
+    await sleep(interval);
+  }
+  if (last) emit(ctx, last.envelope);
+  process.stderr.write(`dj: 等待超时，任务仍在进行——不是失败，稍后用 \`${resumeHint}\` 再查。\n`);
+  process.exit(EXIT.watchTimeout);
+}
+
+/** 提交后拿 jobId 并轮询（提交失败按原错误退出） */
+async function submitEditJob(ctx, flags, submitted, pathOf, resumeOf) {
+  const data = handleQuiet(ctx, submitted);
+  const jobId = data?.jobId;
+  if (typeof jobId !== "string") {
+    process.stderr.write("dj: 提交响应里没有 jobId，无法继续等待\n");
+    process.exit(EXIT.apiError);
+  }
+  process.stderr.write(`dj: 已提交 jobId=${jobId}（中断后可用 \`${resumeOf(jobId)}\` 续查）\n`);
+  await pollEditJob(ctx, flags, pathOf(jobId), resumeOf(jobId));
+}
+
+/** `edit tts` 的请求体（报价与提交同一份，提交时另加 requestId / quoteId） */
+function editTtsBody(flags) {
+  if (typeof flags.voice !== "string" || !flags.voice) fail("edit tts 需要 --voice <voiceId>（用 `dj.mjs voices` 找 provider 为 minimax 的音色）");
+  const texts = typeof flags.texts === "string" ? flags.texts.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+  const caption = typeof flags.caption === "string" ? flags.caption : undefined;
+  if (Boolean(texts?.length) === Boolean(caption)) fail("edit tts 需要 --texts <文字片段id,…> 或 --caption <字幕片段id>（二选一）");
+  let cueRange;
+  if (typeof flags.cues === "string") {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(flags.cues.trim());
+    if (!m) fail("--cues 写成 3 或 0-5（字幕条下标，从 0 起，闭区间）");
+    cueRange = { from: Number(m[1]), to: Number(m[2] ?? m[1]) };
+  }
+  const speed = flags.speed !== undefined ? Number(flags.speed) : undefined;
+  if (speed !== undefined && !Number.isFinite(speed)) fail("--speed 须是数字（0.5–2）");
+  return {
+    voiceId: flags.voice,
+    ...(texts?.length ? { textClipIds: texts } : {}),
+    ...(caption ? { captionClipId: caption } : {}),
+    ...(cueRange ? { cueRange } : {}),
+    ...(speed !== undefined ? { speed } : {}),
+    ...(typeof flags.model === "string" ? { model: flags.model } : {}),
+  };
+}
+
+/** 轮询朗读任务到全部终态（全部成功 → 0；有失败 → 7；超时 → 6，任务仍在跑） */
+async function pollEditTts(ctx, flags, path, resumeHint) {
+  if (flags["no-wait"]) {
+    handle(ctx, await request(ctx, "GET", path));
+    return;
+  }
+  const deadline = Date.now() + intFlag(flags, "timeout", DEFAULT_EDIT_TIMEOUT_S) * 1000;
+  let interval = EDIT_POLL_MS;
+  let last = null;
+  for (;;) {
+    const result = await request(ctx, "GET", path);
+    if (result.status === 429) {
+      interval = Math.min(interval * 2, EDIT_POLL_MAX_MS);
+    } else if (result.status < 200 || result.status >= 300 || !result.envelope?.ok) {
+      handle(ctx, result);
+      return;
+    } else {
+      last = result;
+      const data = result.envelope.data;
+      if (data?.done) {
+        emit(ctx, result.envelope);
+        const allOk = Array.isArray(data.tasks) && data.tasks.every((t) => t.status === "succeeded");
+        if (allOk) process.stderr.write("dj: 配音都出来了——把每段的 assetId 按提交回执里的 startMs 放进 kind=voice 轨（edit get → 改 → edit put）\n");
+        process.exit(allOk ? EXIT.ok : EXIT.taskNotSucceeded);
+      }
+      if (ctx.pretty) process.stderr.write(`dj: 还在合成，${interval}ms 后再查\n`);
+    }
+    if (Date.now() + interval > deadline) break;
+    await sleep(interval);
+  }
+  if (last) emit(ctx, last.envelope);
+  process.stderr.write(`dj: 等待超时，任务仍在进行——不是失败，稍后用 \`${resumeHint}\` 再查。\n`);
+  process.exit(EXIT.watchTimeout);
+}
+
+/** 成功返回 data（不打印，交给后续轮询输出）；失败同 handle 退出 */
+function handleQuiet(ctx, result) {
+  const realStatus = Number(result.envelope?.meta?.httpStatus) || result.status;
+  if (realStatus >= 200 && realStatus < 300 && result.envelope?.ok) return result.envelope.data;
+  return handle(ctx, result);
+}
+
+/**
+ * `edit <子命令>`：成片剪辑（不用剪映出成片）。
+ *   create (--canvas <id> --group <groupId> | --assets <id,id…> | --upload <assetId>) [--title …]
+ *   get <projectId> [--out timeline.json]        读工程；--out 只把时间线写进文件（改完用 put 写回）
+ *   put <projectId> --revision <n> --file timeline.json   整体替换时间线
+ *   auto <projectId> [--duration auto|15|30|60] [--style tight|sell|slow] [--versions 1-3] [--file params.json] [--dry-run | --yes]
+ *                                                AI 一键剪辑（★收费：默认只报价，用户确认后加 --yes 提交并等结果）
+ *   auto-get <projectId> <jobId>                 查一键剪辑结果（不等）
+ *   apply <projectId> <jobId> --version <A> --revision <n>   采用某一版
+ *   render <projectId> [--dry-run] [--no-wait]   云端渲染（首期免费），等到成片 assetId
+ *   render-get <projectId> <renderId>            查渲染（不等）
+ *   captions <projectId> [--script lines.txt] [--style outline|box|karaoke] [--no-wait]   识别字幕写进字幕轨（首期免费）
+ *   captions-get <jobId>                         查字幕识别（不等）
+ *   tts <projectId> (--texts <id,id…> | --caption <clipId> [--cues 0-5]) --voice <voiceId> [--speed 1.2] [--model <id>] [--request-id <uuid>] [--dry-run | --yes]
+ *                                                朗读：文字 / 字幕合成配音（★收费：默认只报价，用户确认后加 --yes 提交并等配音出来）
+ *   tts-get <projectId> <taskId,taskId…>         查朗读任务（不等）
+ */
+async function cmdEdit(ctx, { positional, flags }) {
+  const sub = positional[0];
+  switch (sub) {
+    case "create": {
+      const assets = typeof flags.assets === "string" ? flags.assets.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+      const body = {
+        ...(typeof flags.title === "string" ? { title: flags.title } : {}),
+        ...(typeof flags.canvas === "string" ? { canvasId: flags.canvas } : {}),
+        ...(typeof flags.group === "string" ? { groupId: flags.group } : {}),
+        ...(assets ? { assetIds: assets } : {}),
+        ...(typeof flags.upload === "string" ? { uploadAssetId: flags.upload } : {}),
+      };
+      handle(ctx, await request(ctx, "POST", "/edit-projects", body));
+      return;
+    }
+    case "get": {
+      const id = editProjectArg(positional, sub);
+      const data = handle(ctx, await request(ctx, "GET", `/edit-projects/${encodeURIComponent(id)}`));
+      if (typeof flags.out === "string" && data?.project?.timeline) {
+        writeFileSync(flags.out, `${JSON.stringify(data.project.timeline, null, 2)}\n`);
+        process.stderr.write(`dj: 时间线已写入 ${flags.out}（revision=${data.project.revision}，改完用 \`edit put ${id} --revision ${data.project.revision} --file ${flags.out}\` 写回）\n`);
+      }
+      return;
+    }
+    case "put": {
+      const id = editProjectArg(positional, sub);
+      const revision = intFlag(flags, "revision", 0);
+      if (revision < 1) fail("edit put 需要 --revision <读到的版本号>");
+      const timeline = await readJsonInput(flags, "时间线 JSON");
+      handle(ctx, await request(ctx, "PUT", `/edit-projects/${encodeURIComponent(id)}`, { revision, timeline }));
+      return;
+    }
+    case "auto": {
+      const id = editProjectArg(positional, sub);
+      const base = typeof flags.file === "string" ? await readJsonInput(flags, "一键剪辑参数") : {};
+      const duration = typeof flags.duration === "string" ? (flags.duration === "auto" ? "auto" : intFlag(flags, "duration", 0)) : undefined;
+      const body = {
+        ...base,
+        ...(duration !== undefined ? { targetDuration: duration } : {}),
+        ...(typeof flags.style === "string" ? { style: flags.style } : {}),
+        ...(flags.versions !== undefined ? { versions: intFlag(flags, "versions", 3) } : {}),
+      };
+      const path = `/edit-projects/${encodeURIComponent(id)}/auto-edit`;
+      if (quoteOnly(flags)) {
+        handle(ctx, await request(ctx, "POST", path, { ...body, dryRun: true }));
+        printQuoteNextStep(flags);
+        return;
+      }
+      const quoteId = await autoDryRunQuoteId(ctx, flags, path, body);
+      const submitted = await request(ctx, "POST", path, withQuoteId(body, quoteId));
+      await submitEditJob(ctx, flags, submitted, (jobId) => `${path}/${encodeURIComponent(jobId)}`, (jobId) => `dj.mjs edit auto-get ${id} ${jobId}`);
+      return;
+    }
+    case "auto-get": {
+      const id = editProjectArg(positional, sub);
+      const jobId = positional[2];
+      if (typeof jobId !== "string") fail("edit auto-get 需要 projectId 与 jobId");
+      handle(ctx, await request(ctx, "GET", `/edit-projects/${encodeURIComponent(id)}/auto-edit/${encodeURIComponent(jobId)}`));
+      return;
+    }
+    case "apply": {
+      const id = editProjectArg(positional, sub);
+      const jobId = positional[2];
+      if (typeof jobId !== "string") fail("edit apply 需要 projectId 与 jobId");
+      if (typeof flags.version !== "string") fail("edit apply 需要 --version <版本键，如 A>");
+      const revision = intFlag(flags, "revision", 0);
+      if (revision < 1) fail("edit apply 需要 --revision <工程当前版本号>");
+      handle(ctx, await request(ctx, "POST", `/edit-projects/${encodeURIComponent(id)}/auto-edit/${encodeURIComponent(jobId)}/apply`, { versionKey: flags.version, revision }));
+      return;
+    }
+    case "render": {
+      const id = editProjectArg(positional, sub);
+      const path = `/edit-projects/${encodeURIComponent(id)}/renders`;
+      if (flags["dry-run"]) {
+        handle(ctx, await request(ctx, "POST", path, { dryRun: true }));
+        return;
+      }
+      const quoteId = await autoDryRunQuoteId(ctx, flags, path, {});
+      const submitted = await request(ctx, "POST", path, withQuoteId({}, quoteId));
+      await submitEditJob(ctx, flags, submitted, (jobId) => `${path}/${encodeURIComponent(jobId)}`, (jobId) => `dj.mjs edit render-get ${id} ${jobId}`);
+      return;
+    }
+    case "render-get": {
+      const id = editProjectArg(positional, sub);
+      const renderId = positional[2];
+      if (typeof renderId !== "string") fail("edit render-get 需要 projectId 与 renderId");
+      handle(ctx, await request(ctx, "GET", `/edit-projects/${encodeURIComponent(id)}/renders/${encodeURIComponent(renderId)}`));
+      return;
+    }
+    case "captions": {
+      const id = editProjectArg(positional, sub);
+      const script =
+        typeof flags.script === "string"
+          ? readFileSync(flags.script, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+          : undefined;
+      const body = {
+        projectId: id,
+        ...(script ? { script } : {}),
+        ...(typeof flags.style === "string" ? { style: { preset: flags.style } } : {}),
+      };
+      if (flags["dry-run"]) {
+        handle(ctx, await request(ctx, "POST", "/captions", { ...body, dryRun: true }));
+        return;
+      }
+      const submitted = await request(ctx, "POST", "/captions", body);
+      await submitEditJob(ctx, flags, submitted, (jobId) => `/captions/${encodeURIComponent(jobId)}`, (jobId) => `dj.mjs edit captions-get ${jobId}`);
+      return;
+    }
+    case "captions-get": {
+      const jobId = positional[1];
+      if (typeof jobId !== "string") fail("edit captions-get 需要 jobId");
+      handle(ctx, await request(ctx, "GET", `/captions/${encodeURIComponent(jobId)}`));
+      return;
+    }
+    case "tts": {
+      const id = editProjectArg(positional, sub);
+      const body = editTtsBody(flags);
+      const path = `/edit-projects/${encodeURIComponent(id)}/tts`;
+      if (quoteOnly(flags)) {
+        handle(ctx, await request(ctx, "POST", path, { ...body, dryRun: true }));
+        printQuoteNextStep(flags);
+        return;
+      }
+      const { requestId, generated } = jobRequestId(flags);
+      if (generated) process.stderr.write(`dj: requestId=${requestId}（网络中断重试时用 --request-id ${requestId} 原样重发，不会重复扣费）\n`);
+      const quoteId = await autoDryRunQuoteId(ctx, flags, path, body);
+      const data = handleQuiet(ctx, await request(ctx, "POST", path, withQuoteId({ ...body, requestId }, quoteId)));
+      const taskIds = Array.isArray(data?.tasks) ? data.tasks.map((t) => t.taskId).filter((t) => typeof t === "string") : [];
+      if (Array.isArray(data?.failed) && data.failed.length > 0) process.stderr.write(`dj: ${data.failed.length} 段没提交（未扣费）：${data.failed.map((f) => `${f.sourceRef}=${f.message}`).join("；")}\n`);
+      if (taskIds.length === 0) {
+        emit(ctx, { ok: true, data });
+        process.exit(EXIT.taskNotSucceeded);
+      }
+      for (const t of data.tasks) process.stderr.write(`dj:   ${t.sourceRef} 起点 ${t.startMs}ms → taskId=${t.taskId}\n`);
+      process.stderr.write(`dj: 已提交 ${taskIds.length} 段（中断后可用 \`dj.mjs edit tts-get ${id} ${taskIds.join(",")}\` 续查）\n`);
+      await pollEditTts(ctx, flags, `${path}?taskIds=${taskIds.join(",")}`, `dj.mjs edit tts-get ${id} ${taskIds.join(",")}`);
+      return;
+    }
+    case "tts-get": {
+      const id = editProjectArg(positional, sub);
+      const ids = positional[2];
+      if (typeof ids !== "string" || !ids) fail("edit tts-get 需要 projectId 与 taskId（逗号分隔）");
+      handle(ctx, await request(ctx, "GET", `/edit-projects/${encodeURIComponent(id)}/tts?taskIds=${encodeURIComponent(ids)}`));
+      return;
+    }
+    default:
+      fail("edit 子命令：create / get / put / auto / auto-get / apply / render / render-get / captions / captions-get / tts / tts-get（用 dj.mjs --help 看用法）");
+  }
+}
+
+/** `sfx [关键词…] [--category …] [--mood …] [--max-ms …] [--limit …]`：检索平台音效库（免费） */
+async function cmdSfx(ctx, { positional, flags }) {
+  const params = new URLSearchParams();
+  const q = positional.join(" ").trim();
+  if (q) params.set("q", q);
+  if (typeof flags.category === "string") params.set("category", flags.category);
+  if (typeof flags.mood === "string") params.set("mood", flags.mood);
+  if (flags["max-ms"] !== undefined) params.set("maxDurationMs", String(intFlag(flags, "max-ms", 0)));
+  if (flags.limit !== undefined) params.set("limit", String(intFlag(flags, "limit", 30)));
+  const qs = params.toString();
+  handle(ctx, await request(ctx, "GET", `/sfx${qs ? `?${qs}` : ""}`));
+}
+
 const COMMANDS = {
   login: cmdLogin,
   logout: cmdLogout,
@@ -7477,6 +7887,9 @@ const COMMANDS = {
   "reference-template": cmdReferenceTemplate,
   "reference-compare": cmdReferenceCompare,
   "creator-archive": cmdCreatorArchive,
+  // 成片剪辑（2.65.0）：建工程 / 一键剪辑 / 精修 / 渲染 / 字幕；音效检索
+  edit: cmdEdit,
+  sfx: cmdSfx,
   // 选题情报三件套（共用「选题雷达」账号权益，全部不扣积分）
   radar: cmdRadar,
   brief: cmdBrief,
@@ -7489,9 +7902,17 @@ const COMMANDS = {
 /**
  * 免令牌命令：`version` 只读本地文件 + 打无鉴权的分发端点。
  * 「还没配令牌」恰恰是最需要查版本的时刻，此时因为缺令牌被拒等于把梯子抽了。
- * `doctor` 不在此列——它的核心职责之一就是验证令牌。
+ * `doctor` 不在此列，见下方 TOKEN_OPTIONAL_COMMANDS。
  */
 const TOKENLESS_COMMANDS = new Set(["version", "update", "login", "logout"]);
+
+/**
+ * 令牌可有可无的命令：有令牌就带上，没有也照跑、不在入口拦。
+ * - `doctor`：版本与安装唯一性两项本就不需要令牌，「还没登录」时恰恰最需要它来排查；令牌一项由它自己如实报「未登录」。
+ * - `models`：服务端（OpenAPI 2.73.0 起）对不带令牌的请求按公开访客出目录（公开价目页同口径），
+ *   无交互环境里也能答「默认模型是谁、多少钱」。
+ */
+const TOKEN_OPTIONAL_COMMANDS = new Set(["doctor", "models"]);
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -7511,7 +7932,11 @@ async function main() {
   if (!command) fail(`未知命令 ${commandName}（用 dj.mjs --help 看全部）`);
 
   const base = readBase(flags);
-  const resolved = TOKENLESS_COMMANDS.has(commandName) ? null : readToken(base);
+  const resolved = TOKENLESS_COMMANDS.has(commandName)
+    ? null
+    : TOKEN_OPTIONAL_COMMANDS.has(commandName)
+      ? resolveToken(base)
+      : readToken(base);
   const ctx = {
     token: resolved?.token ?? "",
     /** 令牌来源（env / credentials），供 doctor 报告 */

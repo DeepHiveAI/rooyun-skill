@@ -18,8 +18,8 @@
 | `me` | `GET /api/v1/me` | 任何有效令牌 |
 | `version` | `HEAD /api/skill/bundle`（读版本头） | **无需令牌** |
 | `update` | `GET /api/skill/bundle`（下载并覆盖本地安装） | **无需令牌** |
-| `doctor` | `GET /api/v1/me` + `/billing/wallet` + 本地安装扫描 | 任何有效令牌 |
-| `models [--capability c] [--tag default\|budget]` | `GET /api/v1/models`（`--tag` 在本地按 `tags` 过滤） | 任何有效令牌 |
+| `doctor` | `GET /api/v1/me` + `/billing/wallet` + 本地安装扫描 | 任何有效令牌；未登录也能跑（令牌一项报未登录） |
+| `models [--capability c] [--tag default\|budget]` | `GET /api/v1/models`（`--tag` 在本地按 `tags` 过滤） | 任何有效令牌；**不带令牌也能读**公开价目（`meta.anonymous:true`，60/分/IP） |
 | `voices [--q 关键词]` | `GET /api/v1/voices` | 任何有效令牌 |
 | `digital-humans` | `GET /api/v1/digital-humans` | 任何有效令牌（**仅管理员有内容**，其余恒为空列表） |
 | `character-voices <canvasId>` | `GET /api/v1/canvases/{id}/character-voices` | `projects:read` |
@@ -217,7 +217,7 @@ dj canvas structure "$CANVAS" | jq -r '.data.nodes[] | select(.title=="镜1 推�
 ### 模型目录：怎么查、怎么选
 
 技能文档**不列具体模型**——有哪些模型、默认是谁、单价、档位、参考上限，全部每次现查
-`dj models`（`GET /v1/models`，任何有效令牌可读、不扣费）。后台换模型、调价、改默认都只改
+`dj models`（`GET /v1/models`，任何有效令牌可读、不扣费；未登录时返回与官网价目页同口径的公开目录）。后台换模型、调价、改默认都只改
 目录数据，你按下面的规则读就不会选错，也不用等技能升级。
 
 | 要决定的事 | 读哪个字段 | 规则 |

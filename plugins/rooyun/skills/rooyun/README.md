@@ -77,7 +77,7 @@ AI 再运行一次 `dj.mjs login` 即拿到令牌，自动保存到本机 `~/.ro
 
 `assets:write` 只让你**往自己的资产库里加东西**：不能删、不能改已有资产
 （内容寻址的对象不可变），也不能把资产挂到卡片上（那要 `canvas:write`）。
-模型目录 `dj models` 与音色目录 `dj voices` **任何有效令牌都能读**，不需要额外勾权限。
+模型目录 `dj models` 与音色目录 `dj voices` **任何有效令牌都能读**，不需要额外勾权限；`dj models` 未登录也能查公开价目。
 
 只搭画布不取产物，就别勾「资产读取」。注意 `projects:read` **不覆盖**资产清单——
 `GET /v1/projects/{id}/assets` 要的是 `assets:read`。
