@@ -52,7 +52,7 @@ const DEFAULT_BASE = "https://www.rooyun.com";
  *
  * 它不是第二个真相源：生成脚本从 SKILL.md 派生写入，两处不一致时构建就红。
  */
-const EMBEDDED_SKILL_VERSION = "1.69.0";
+const EMBEDDED_SKILL_VERSION = "1.70.0";
 
 /**
  * 单次 HTTP 请求的**空闲**超时（毫秒）：两次收到字节之间允许的最大间隔，
@@ -387,6 +387,8 @@ function requestHeaders(ctx, accept = "application/json") {
     accept,
     // 自报本地 skill 版本：落后时服务端在错误的 suggestion / meta.skillUpdate 里提示更新
     "x-rooyun-skill-version": localSkillVersion(),
+    // 自报安装方式（1.70.0）：服务端据此给对得上的更新命令，并记进调用日志——自动更新被挡住 / 失败时我们才看得见
+    "x-rooyun-skill-install": skillInstallStatus(),
     // 终端用户标记（OpenAPI 2.65.0）：共用账号对接时记到任务 / 作业 / run / 会话上，只是标记、不影响计费与权限
     ...(ctx.endUser ? { [END_USER_HEADER]: ctx.endUser } : {}),
   };
@@ -534,19 +536,61 @@ async function handleSkillUpdate(latest, base) {
   noticeManualUpdate(local, latest, base, skillDir, blocker);
 }
 
-/** 不能自动更新的原因；null = 可以 */
-function autoUpdateBlocker(skillDir, local) {
-  if (!autoUpdateEnabled()) return "已用 ROOYUN_SKILL_AUTO_UPDATE 关闭自动更新";
+/** 不能自动更新的原因代码；null = 可以。代码与服务端 v1/skill-install.ts 的固定值一致 */
+function autoUpdateBlockerCode(skillDir, local) {
+  if (!autoUpdateEnabled()) return "disabled";
   const kind = installKindOf(skillDir);
-  if (kind === "plugin") return "这是 Claude Code 插件安装，要用插件命令更新";
-  if (kind === "scripts-only") return "这份脚本不在完整的 skill 目录里";
+  if (kind === "plugin") return "plugin";
+  if (kind === "scripts-only") return "scripts-only";
   // 包里的顶层目录名固定（rooyun / rooyun-cli），解压到父目录：目录名不同就会在旁边多出一份
-  if (pathBasename(skillDir) !== SKILL_NAME_BY_VARIANT[local.variant]) {
-    return `skill 目录名不是 ${SKILL_NAME_BY_VARIANT[local.variant]}，自动更新会在旁边多装一份`;
-  }
+  if (pathBasename(skillDir) !== SKILL_NAME_BY_VARIANT[local.variant]) return "renamed";
   // 源码仓库里的副本（开发者从仓库直接跑）：覆盖等于改工作区文件
-  if (existsSync(pathJoin(pathDirname(skillDir), ".git"))) return "这是源码仓库里的副本";
+  if (existsSync(pathJoin(pathDirname(skillDir), ".git"))) return "repo";
   return null;
+}
+
+/** 不能自动更新的原因（给人看）；null = 可以 */
+function autoUpdateBlocker(skillDir, local) {
+  const code = autoUpdateBlockerCode(skillDir, local);
+  switch (code) {
+    case "disabled":
+      return "已用 ROOYUN_SKILL_AUTO_UPDATE 关闭自动更新";
+    case "plugin":
+      return "这是 Claude Code 插件安装，要用插件命令更新";
+    case "scripts-only":
+      return "这份脚本不在完整的 skill 目录里";
+    case "renamed":
+      return `skill 目录名不是 ${SKILL_NAME_BY_VARIANT[local.variant]}，自动更新会在旁边多装一份`;
+    case "repo":
+      return "这是源码仓库里的副本";
+    default:
+      return null;
+  }
+}
+
+/**
+ * 安装方式自报值（请求头 x-rooyun-skill-install，1.70.0）：被挡住就报挡住的原因；
+ * 没被挡但最近一次自动更新失败报 failed；其余 auto。本进程只算一次，算错一律回落 auto（只是观测，不影响命令）。
+ */
+let skillInstallStatusCache;
+function skillInstallStatus() {
+  if (skillInstallStatusCache) return skillInstallStatusCache;
+  let status = "auto";
+  try {
+    const local = readLocalSkillMeta();
+    const blocked = autoUpdateBlockerCode(skillDirOf(), local);
+    if (blocked) {
+      status = blocked;
+    } else {
+      const state = JSON.parse(readFileSync(autoUpdateStatePath(), "utf8"));
+      // 记录里是比本地新的版本、且那次失败了：说明自动更新没装上
+      if (state?.error && isNewerVersion(state.version, local.version)) status = "failed";
+    }
+  } catch {
+    // 没有更新记录（从没失败过）或读不到：按 auto
+  }
+  skillInstallStatusCache = status;
+  return status;
 }
 
 /** 落后时的手动更新提示（插件安装给插件命令，其余给 dj update） */
