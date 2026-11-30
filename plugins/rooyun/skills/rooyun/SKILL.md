@@ -4,8 +4,8 @@ display_name: RooYun AI 创作
 display_name_en: RooYun AI Creative Studio
 description_zh: 用自然语言驱动 RooYun AI 内容创作平台，做短视频、电商带货视频、商品图与海报、短剧都可以：文生图、图生视频、数字人口播、配音配乐，一句话直接出成片；站内一键应用处理商品图（换场景、换装、抠图、白底主图、扩图、高清修复）；套用现成模板给商品出片，爆款视频复刻、视频换人重演；需要精细创作时在无限画布上搭剧本、角色、场景与分镜，小说改剧本、导演式拆镜。另有撤回画布改动、项目记忆、素材检索、账单与消息，以及选题简报、对标博主与爆款文案检索。生成会花积分，任何生成前都先报价，用户确认或事先明确授权花钱后才提交。
 description_en: Drive the RooYun AI content creation platform in natural language - short videos, e-commerce product videos, product images and posters, and short dramas. Text-to-image, image-to-video, talking avatars, voice-over and music, and one-sentence finished videos; one-click apps for product images (new scenes, outfit swap, cutout, white background, outpaint, upscale); template runs for product videos, viral video recreation and character swap; and, for detailed work, an infinite canvas with scripts, characters, scenes and storyboards, including novel-to-script adaptation and director-style shot breakdowns. Also canvas revert, project memory, asset search, billing and notifications, plus topic briefs, creator benchmarking and viral copy search. Generation spends credits; every paid step is quoted first and submitted only after the user confirms or has explicitly authorized the spend in advance.
-version: 1.68.0
-releasedAt: 2026-11-29
+version: 1.69.0
+releasedAt: 2026-11-30
 description: 用自然语言驱动 RooYun（AI 短视频与内容创作平台：短视频、电商带货、图片、短剧）的开放 API：建项目与无限画布、按「剧本 → 角色/场景/道具 → 分镜视频卡 → 生成」的固定顺序搭画布、用平台 LLM 把小说改成分集剧本、把剧本按导演式拆镜拆成结构化的角色/场景/道具/分镜再落成卡片、调模型生成图片视频音频并自动落回卡片、把一段现成视频里的 1–2 个人换成你的角色重演（保留场景与原声）、把一段现成视频转成白模再让新角色复刻它的动作与运镜、把一整件多步创作任务委托给站内画布创作助手（花钱的每一步仍由用户逐项批准）、一句话直接出成片（不用建画布，助手出简报与成片计划、用户批准后服务端做完）、套用平台的画布模板一键出片（填素材 → 报价 → 按模板执行 → 取成片）、用站内一键应用处理素材（商品换场景、换装、白底主图、老照片修复、扩图、抠图、高清、配音、写歌、音效）、撤回自己或助手对画布的写入、给项目记「本作约定」、按描述检索自己的素材、看本月账单与站内消息、反推参考素材的提示词、质检分镜图、下载产物到本地、把抖音视频分享链接解析成可直接下载的视频直链，供本地看片做对标分析；以及选题情报一条链：读每日频道简报（选题 + 「AI 数字人做不做得了」的可执行性判断 + 对标参考）、订阅对标博主并按增速看谁在起来、查热榜与每日选题报告、检索文案库看别人的爆款是怎么写的（钩子/段落节奏/CTA）。当用户说「用 RooYun 生成分镜 / 把我的剧本做成视频工程 / 拆一下这个剧本的角色 / 在 RooYun 里建个项目 / 把这段视频换成我的角色重演 / 换人重演 / 用模板给我的商品出一条 / 有哪些现成模板 / 一句话给我出条片 / 帮我把这张商品图换个场景 / 抠个图出白底主图 / 把刚才改的撤回 / 记住这部剧女主不穿红色 / 找一下我那张雨夜的图 / 这个月花了多少 / 把这本小说改成剧本 / 小说改剧本 / 导演式拆镜 / 下载我 RooYun 项目的产物 / 查我 RooYun 还剩多少积分 / 帮我把这条抖音视频下下来看看 / 抓一下这个抖音博主的视频 / 今天做什么选题 / 帮我盯着这几个对标博主 / 别人这条爆款是怎么写的 / 看看今天的选题简报」，或提到 RooYun、rooyun.com、ROOYUN_API_TOKEN 时使用本技能。生成类会花用户的真钱，任何生成前必须先报价，用户确认或事先明确授权花钱后才提交；选题情报那条链全部只读、不扣积分。
 ---
 
@@ -213,10 +213,17 @@ node scripts/dj.mjs precheck -f /tmp/batch.json --pretty
 
 **报价凭证 `quoteId`**：所有花钱端点的报价都带 `quoteId`（generate 是 precheck 的 `items[i].quoteId`，
 拆镜 / 换人 / 改编 / 视频分析 / 博主分析 / 参考拆解 / analyze/* / 会话发轮是 `dryRun:true` 的回执）。
-用户确认后带 `quoteId` 原样提交：参数与报价时不一致 → 409 `quote_mismatch`，过期（15 分钟）→ 410 `quote_expired`，
-本次金额超过报价 → 409——都要**重新报价、重新确认**；**凭证只能用一次**，再用 → 409 `quote_used`
-（网络重试用原 `requestId` 重发即拿回原结果）；令牌开了「花钱须先报价」（新建令牌默认开）时
-不带 `quoteId` 直接 428 `quote_required`。dj 的花钱命令带 `--yes` 时会自动先报价拿凭证再提交，不带 `--yes` 只报价。
+用户确认后带 `quoteId` 原样提交。凭证只对报价时那一份请求体有效（含 `canvasId` / `nodeId` / 参考素材），
+**只能用一次**、15 分钟内有效：多张卡要逐张用各自的 `items[i].quoteId`，**不能一张凭证用到多张卡**。
+凭证对不上 → 409 `quote_mismatch`，用过 → 409 `quote_used`，过期 → 410 `quote_expired`，都发生在扣费之前；
+**`dj generate` 遇到这几种会自动按当前参数重新报价再提交**，不用你处理，也不必为此再打扰用户
+（用户确认的那一批没变，只是凭证没对上）；其他花钱命令重新报价后带新凭证再提交。
+只有批次真的变了（多加镜头、加时长、换更贵的模型）才要重新确认。
+令牌开了「花钱须先报价」（新建令牌默认开）时不带 `quoteId` 直接 428 `quote_required`。
+
+**dj 各命令的报价方式不一样**：`dj generate` 一执行就会自己先报价、再按这个报价提交（所以报价要在调它**之前**用
+`dj precheck` 做，把合计报给用户）；其余花钱命令（拆镜作业、改编、应用、模板出片、委托助手等）不带 `--yes` 只报价，
+带 `--yes` 才提交。
 
 **委托创作助手的待批项同样受本条约束**（`dj agent-run`，见「委托模式」章）：**批准必须是用户本人逐项确认**——
 把每一项的描述与报价（`credits` + 续跑一轮 `turnCredits`）原样告诉用户，用户说了「批准这一项」才带该项的 `quoteId` 批准；
@@ -293,7 +300,7 @@ dj tasks --request "$RID" --pretty      # 幂等键还在、只是丢了 taskId
   "referenceAssetIds": ["<64位hex>"] }
 ```
 
-提交限流是全域最紧的一档（10/分/令牌、20/分/账号），因为它花的是用户的钱。
+提交限流是全域最紧的一档（30/分/令牌、60/分/账号），因为它花的是用户的钱。
 批量的正确姿势是「整批预检 → 逐条提交 → 轮询」，不要并发轰。
 
 ### 5. 轮询遵守建议间隔
@@ -1009,6 +1016,11 @@ dj template-run open-canvas <runId>
 - **`landedTo: "assets"` 也不是失败**：只是目标卡被删了，产物照样能从 `/v1/assets` 取。
 - **`node_busy` 与 `canvas_busy` 不是同一条重试分支**：后者重读结构后可重试；
   前者是目标卡上已有在跑的生成，**重读结构没用**，得等它跑完或换一张卡——
-  写成同一条分支会死循环。
+  写成同一条分支会死循环。`dj generate` 已经会自动等这张卡空出来再提交，等不到才报错，
+  这时**别自己写循环反复提交**（线上有过 5 小时 1378 次的死循环）。
+- **报价凭证一卡一用**：每张卡用 precheck 里对应那一项的 `quoteId`，不能一张凭证用到多张卡。
+  凭证对不上（`quote_mismatch` / `quote_used` / `quote_expired`）时 `dj generate` 会自动重新报价再提交，不用处理。
+- **`service_unavailable`（503）与 `prompt_compile_unavailable`（422）不要循环重试**：前者 dj 已自动重试过一次；
+  后者说「太长」时原样重试必然再失败，要精简提示词或换模型。
 - **`version_mismatch` 盲目重试无意义**：必须重读 `structure` 拿新 version 再写。
 - **`invalid_request` / `asset_unresolved` / `node_limit_exceeded` 都不是抖动**：改参数或拆画布，别重试。

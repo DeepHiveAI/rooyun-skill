@@ -52,7 +52,7 @@ const DEFAULT_BASE = "https://www.rooyun.com";
  *
  * 它不是第二个真相源：生成脚本从 SKILL.md 派生写入，两处不一致时构建就红。
  */
-const EMBEDDED_SKILL_VERSION = "1.68.0";
+const EMBEDDED_SKILL_VERSION = "1.69.0";
 
 /**
  * 单次 HTTP 请求的**空闲**超时（毫秒）：两次收到字节之间允许的最大间隔，
@@ -772,7 +772,7 @@ function hintFor(status, code, meta, error) {
         return `已有 ${meta?.running ?? "?"} 个拆镜作业在跑（每账号最多同时 ${meta.maxRunning} 个，与站内共用）→ 等它们结束（dj.mjs storyboard-job get <jobId> --wait）再提交；本次未扣费，别盲目退避重试。`;
       }
       return (
-        "触发限流，退避后重试（提交生成 10/分/令牌、20/分/账号）。" +
+        "触发限流，退避后重试（提交生成 30/分/令牌、60/分/账号）。" +
         (typeof meta?.retryAfterSeconds === "number"
           ? `本次是下载端点的在途签名授权预算（512 MiB/令牌）被并发拉大件占满：等约 ${meta.retryAfterSeconds} 秒，或把并发下载数降下来。不是配额耗尽，别去换令牌。`
           : "")
@@ -810,9 +810,17 @@ function hintFor(status, code, meta, error) {
       return "不是 multipart，或文件类型不在白名单，或声明类型与文件内容不符（按魔数判定）。换一个受支持的文件重传（SVG 一律不受理）。";
     case "upload_quota_exceeded":
       return "当日上传字节配额（1 GiB/令牌）耗尽（UTC 00:00 重置），换令牌或明日再试。";
-    case "node_not_found":
     case "canvas_busy":
-      return "未提交任何任务，重试是安全的。";
+      return "画布正被并发修改（未提交任何任务）：重读结构后重试即可。";
+    case "node_not_found":
+      // 服务端目录标 futile：原样重试必然再 404
+      return "目标画布或卡片不存在（未提交任何任务）：原样重试没用。`dj.mjs canvas structure <canvasId>` 重读画布，按卡名 / 镜号找回正确的 nodeId 再提交。";
+    case "node_busy":
+      // generate 已经自动等过（--busy-timeout，默认 600 秒）还没等到
+      return (
+        "这张卡上的生成一直没结束（未提交、未扣费；dj 已自动等过）：`dj.mjs tasks --canvas <canvasId>` 看有没有在跑的任务——" +
+        "有就 `dj.mjs task <taskId> --watch` 等它结束；查不到在跑的任务说明卡停在了「生成中」，请用户在网页上取消这张卡，或换一张卡生成。别循环重复提交。"
+      );
     case "asset_not_in_cloud":
       return "资产没同步到云端（不是 id 错了）：请用户在原设备打开画布让它上传，或直接导出。";
     case "model_unsupported":
@@ -834,14 +842,25 @@ function hintFor(status, code, meta, error) {
       return "这一次没跑成，已自动退款：等几秒后直接重试即可。";
     case "internal_error":
       return "服务内部错误：等一会（1–2 分钟）再试；多次出现就停下来，把 error.traceId（追踪号）给用户，请他联系我们。";
+    case "quote_mismatch":
     case "quote_used":
-      // 凭证一次性（服务端 2.61.0）：本次未提交、未扣费
+    case "quote_expired":
+      // generate 遇到这几种会自动按当前参数重新报价再提交；走到这里的是其他花钱命令，或自动重报价也没兜住
       return (
-        "报价凭证已用过（每个 quoteId 只能正式提交一次），本次未提交、未扣费 → 重新报价（去掉 --quote-id 让 dj 自动重新报价，或先 --quote 拿新价格）并让用户确认后再提交。" +
-        "若这是同一次提交的网络重试，用原 requestId（原幂等键）重发即可拿回原结果，别换 requestId。"
+        "报价凭证用不了（本次未提交、未扣费）：凭证只对报价时那一份请求体有效（含 canvasId / nodeId / 参考素材），且只能用一次、15 分钟内有效。" +
+        "多张卡要**逐张**用各自的凭证；最省事的做法是不传 --quote-id，dj 会按当前参数自动重新报价再提交。" +
+        "若这是同一次提交的网络重试，用原 requestId 重发即可拿回原结果。"
       );
     case "service_unavailable":
-      return "服务暂时不可用：稍等片刻后原样重试。";
+      // generate 已自动重试过一次；别循环重试
+      return "服务暂时不可用（未扣费），已重试过仍不行：别原样循环重试。几分钟后再试一次；急用就 `dj.mjs models --capability <cap>` 换一个同能力的模型。";
+    case "prompt_compile_unavailable":
+      return (
+        "提示词转成该模型格式失败（未扣费）。message 说「太长」时原样重试必然再失败：把提示词精简到更短（或拆成两段分别生成），" +
+        "或换 Seedance 等不需要转格式的模型；其余情况（服务暂不可用）等一会再试一次。"
+      );
+    case "ledger_refresh_required":
+      return "这张「按此复刻」落下的视频卡要先按逐句台词更新（未提交、未扣费；卡上没有在跑的任务，别当 node_busy 干等）：请用户打开画布让它自动更新，或在拆解卡里点「按逐句版更新」，之后再生成。";
     case "creator_upstream_failed":
       return "抖音那边没取到。message 说「已封禁主页作品列表接口」时**重试无用**，改为点名 videoIds（纪律 15）；其余情形多是地址过期或临时频控，退避 1-2 分钟重试；连续失败就别再密集打了——那是全站共享的出口，打狠了大家一起被限。";
     case "archive_limit_reached":
@@ -1641,9 +1660,15 @@ const pretty = {
       // 报「可用」用 available（含赠送积分能承担的部分），balance 只是充值积分（纪律 1）
       `合计 ${d.total} 积分　可用 ${d.available ?? d.balance} 积分（充值余额 ${d.balance}）　整批可执行 ${d.ok ? "是" : "否"}`,
       ...d.items.map(
-        (it, i) => `  [${i}] ${it.priced ? `${it.credits} 积分` : "未配价（提交必被拒）"}`,
+        (it, i) =>
+          `  [${i}] ${it.priced ? `${it.credits} 积分` : "未配价（提交必被拒）"}` +
+          `${typeof it.quoteId === "string" && it.quoteId ? `　凭证 ${it.quoteId}` : ""}`,
       ),
       "※ 这是体验层报价，不是扣费承诺。请把合计报给用户并等确认后再提交。",
+      // 线上常见误用：一张凭证用到多张卡上，整批 409（11-20 至 11-30 共 46 次）
+      d.items.some((it) => typeof it.quoteId === "string" && it.quoteId)
+        ? "※ 第 [i] 项的凭证只对那一项的请求体有效（含卡与参考素材）、只能用一次、15 分钟内有效；逐张提交时不传 --quote-id 最省事（dj 会按当前参数自动报价）。"
+        : "",
       // 纪律 12：各项都配了价却整批跑不动 = 余额不够（常见于只有不覆盖该模型的赠送积分）
       !d.ok && d.items.every((it) => it.priced)
         ? "※ 可用积分不够这一批：别自己换模型/降档——把两条路摆给用户选：A. 换低价备选重新报价（dj models --capability <cap> --tag budget 里对应能力的那一行）/ B. 去网页端充值。"
@@ -3079,17 +3104,40 @@ function buildParams(flags) {
   return out;
 }
 
+/**
+ * 快捷式（--model/--capability/…）组出生成请求体。precheck 与 generate **共用这一个函数**：
+ * 服务端报价凭证的指纹按整个请求体算（只剔除 dryRun / requestId / quoteId），
+ * 报价时漏了 --canvas/--node/--reference，凭证就必然对不上定向提交（线上 11-20 至 11-30 撞 quote_mismatch 46 次）。
+ */
+function generateBodyFromFlags(flags, command) {
+  if (typeof flags.capability !== "string") fail(`${command} 需要 --capability`);
+  const params = buildParams(flags);
+  // 参考音频（ref2v 锁音色，试镜定嗓第 ⑤ 步）：顺序即 <Audio j> 编号；
+  // 参考视频（ref2v 动作/运镜参考，白模换角链路的后半段）：顺序即 <Video k> 编号。
+  // 张数 / 段数上限按模型目录（video.referenceAudios / referenceVideos / referenceTotal）由服务端判，客户端不截断——超出即拒、不扣费
+  const references = listFlag(flags, "reference");
+  const referenceAudios = listFlag(flags, "reference-audio");
+  const referenceVideos = listFlag(flags, "reference-video");
+  return {
+    ...(typeof flags["request-id"] === "string" ? { requestId: flags["request-id"] } : {}),
+    model: flags.model,
+    capability: flags.capability,
+    ...(params ? { params } : {}),
+    ...(typeof flags.canvas === "string" ? { canvasId: flags.canvas } : {}),
+    ...(typeof flags.node === "string" ? { nodeId: flags.node } : {}),
+    ...(references?.length ? { referenceAssetIds: references } : {}),
+    ...(referenceAudios?.length ? { referenceAudioAssetIds: referenceAudios } : {}),
+    ...(referenceVideos?.length ? { referenceVideoAssetIds: referenceVideos } : {}),
+  };
+}
+
 async function cmdPrecheck(ctx, { flags }) {
   let body;
   if (typeof flags.model === "string") {
-    // 单项快捷式：dj.mjs precheck --model <id> --capability i2v --params durationSec=5
-    if (typeof flags.capability !== "string") fail("precheck 快捷式需要 --capability");
-    const params = buildParams(flags);
-    body = {
-      items: [
-        { model: flags.model, capability: flags.capability, ...(params ? { params } : {}) },
-      ],
-    };
+    // 单项快捷式：dj.mjs precheck --model <id> --capability i2v --params durationSec=5 [--canvas … --node … --reference …]
+    // 与 generate 同一套组体，报出来的凭证才能原样用于那一次提交
+    const { requestId: _requestId, ...item } = generateBodyFromFlags(flags, "precheck 快捷式");
+    body = { items: [item] };
   } else {
     const input = await readJsonInput(flags, "precheck items");
     if (Array.isArray(input)) body = { items: input };
@@ -3121,35 +3169,7 @@ function assertVideoPrompt(body) {
 async function cmdGenerate(ctx, { flags }) {
   let body;
   if (typeof flags.model === "string") {
-    if (typeof flags.capability !== "string") fail("generate 需要 --capability");
-    const params = buildParams(flags);
-    const references =
-      typeof flags.reference === "string"
-        ? flags.reference.split(",").map((s) => s.trim()).filter(Boolean)
-        : undefined;
-    // 参考音频（ref2v 锁音色，试镜定嗓第 ⑤ 步）：顺序即 <Audio j> 编号。
-    // 段数上限按模型目录（video.referenceAudios / referenceTotal）由服务端判，客户端不截断——超出即拒、不扣费
-    const referenceAudios =
-      typeof flags["reference-audio"] === "string"
-        ? flags["reference-audio"].split(",").map((s) => s.trim()).filter(Boolean)
-        : undefined;
-    // 参考视频（ref2v 动作/运镜参考，白模换角链路的后半段）：顺序即 <Video k> 编号。
-    // 段数上限同上按模型目录（video.referenceVideos / referenceTotal）由服务端判，客户端不截断
-    const referenceVideos =
-      typeof flags["reference-video"] === "string"
-        ? flags["reference-video"].split(",").map((s) => s.trim()).filter(Boolean)
-        : undefined;
-    body = {
-      requestId: flags["request-id"],
-      model: flags.model,
-      capability: flags.capability,
-      ...(params ? { params } : {}),
-      ...(typeof flags.canvas === "string" ? { canvasId: flags.canvas } : {}),
-      ...(typeof flags.node === "string" ? { nodeId: flags.node } : {}),
-      ...(references?.length ? { referenceAssetIds: references } : {}),
-      ...(referenceAudios?.length ? { referenceAudioAssetIds: referenceAudios } : {}),
-      ...(referenceVideos?.length ? { referenceVideoAssetIds: referenceVideos } : {}),
-    };
+    body = generateBodyFromFlags(flags, "generate");
   } else {
     const input = await readJsonInput(flags, "generate 请求体");
     if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -3179,9 +3199,86 @@ async function cmdGenerate(ctx, { flags }) {
     fail(`requestId 必须是 36 位 uuid 形态，收到：${body.requestId}`);
   }
 
-  // 报价凭证：precheck 与提交同形（requestId 不计），取 items[0].quoteId
-  const quoteId = await autoQuoteId(ctx, flags, "/generations/precheck", { items: [body] }, (data) => data?.items?.[0]?.quoteId);
-  handle(ctx, await request(ctx, "POST", "/generations", withQuoteId(body, quoteId)), pretty.submitted);
+  await submitGeneration(ctx, flags, body);
+}
+
+/** 报价凭证类拒绝：服务端在凭证闸（建任务 / 认领卡片 / 冻结积分之前）就拒了，本次未提交、未扣费 */
+const GENERATE_QUOTE_RETRY_CODES = new Set(["quote_mismatch", "quote_used", "quote_expired", "quote_invalid", "quote_required"]);
+/** 凭证类拒绝最多自动重新报价几次（每次都按当前参数现报现用，正常一次就够；第二次兜住等卡期间凭证过期） */
+const GENERATE_MAX_REQUOTES = 2;
+/**
+ * 自动重试的等待时长倍率：只给单测用（假 API 上把秒级等待压到毫秒级），用户不必设。
+ * 只接受 (0, 1] 的数，其余一律按 1——不能被设成「不等」把服务端打爆。
+ */
+const RETRY_DELAY_SCALE = (() => {
+  const raw = Number(process.env.ROOYUN_DJ_RETRY_DELAY_SCALE);
+  return Number.isFinite(raw) && raw > 0 && raw <= 1 ? raw : 1;
+})();
+/** 卡忙（node_busy）自动等待：首轮间隔、间隔上限、默认最长等多久（--busy-timeout 秒可改，0 = 不等） */
+const NODE_BUSY_FIRST_WAIT_MS = 5_000 * RETRY_DELAY_SCALE;
+const NODE_BUSY_MAX_WAIT_MS = 30_000 * RETRY_DELAY_SCALE;
+const DEFAULT_NODE_BUSY_TIMEOUT_S = 600;
+/** 服务暂不可用（503）自动重试一次前等多久 */
+const SERVICE_UNAVAILABLE_RETRY_MS = 20_000 * RETRY_DELAY_SCALE;
+
+/** 生成报价：precheck 与提交同形（requestId 不计），取 items[0].quoteId */
+function generationQuote(ctx, flags, body) {
+  return autoQuoteId(ctx, flags, "/generations/precheck", { items: [body] }, (data) => data?.items?.[0]?.quoteId);
+}
+
+/**
+ * 提交生成，能自己兜住的失败自己兜住，不把它甩给 Agent 和用户（维护者 2026-11-30：
+ * 用户不知道会有这些问题，拦下来只会让他以为平台坏了）：
+ * - 报价凭证不符 / 已用过 / 过期：按**当前**请求体重新报价再提交。这几种拒绝都发生在建任务、认领卡片、冻结积分之前，
+ *   同一个 requestId 重提不会重复扣费；新价格打在 stderr，实扣以回执为准。
+ * - 卡上已有生成在跑（node_busy）：退避等它结束再提交（默认最多 10 分钟），不让 Agent 每两秒撞一次。
+ * - 服务暂不可用（503）：等 20 秒原样重试一次（同一 requestId，幂等）；还不行才报错。
+ */
+async function submitGeneration(ctx, flags, body) {
+  let quoteId = await generationQuote(ctx, flags, body);
+  let requotes = 0;
+  let retried503 = false;
+  const busyTimeoutMs = intFlag(flags, "busy-timeout", DEFAULT_NODE_BUSY_TIMEOUT_S) * 1000;
+  const busyDeadline = Date.now() + busyTimeoutMs;
+  let busyWait = NODE_BUSY_FIRST_WAIT_MS;
+  let busyNotified = false;
+
+  for (;;) {
+    const result = await request(ctx, "POST", "/generations", withQuoteId(body, quoteId));
+    const status = Number(result.envelope?.meta?.httpStatus) || result.status;
+    const ok = status >= 200 && status < 300 && result.envelope?.ok;
+    const code = result.envelope?.error?.code;
+
+    if (!ok && GENERATE_QUOTE_RETRY_CODES.has(code) && requotes < GENERATE_MAX_REQUOTES) {
+      requotes += 1;
+      process.stderr.write(`dj: 报价凭证不可用（${code}，未提交、未扣费），按当前参数重新报价后再提交……\n`);
+      // 不带 --quote-id：旧凭证正是被拒的那张
+      quoteId = await generationQuote(ctx, {}, body);
+      continue;
+    }
+
+    if (!ok && code === "node_busy" && Date.now() + busyWait <= busyDeadline) {
+      if (!busyNotified) {
+        process.stderr.write(
+          `dj: 这张卡上还有生成在跑（未提交、未扣费），等它结束后自动提交（最多等 ${Math.round(busyTimeoutMs / 1000)} 秒）……\n`,
+        );
+        busyNotified = true;
+      }
+      await sleep(busyWait);
+      busyWait = Math.min(busyWait * 2, NODE_BUSY_MAX_WAIT_MS);
+      continue;
+    }
+
+    if (!ok && status === 503 && code === "service_unavailable" && !retried503) {
+      retried503 = true;
+      process.stderr.write(`dj: 服务暂时不可用（未扣费），${Math.round(SERVICE_UNAVAILABLE_RETRY_MS / 1000)} 秒后自动重试一次……\n`);
+      await sleep(SERVICE_UNAVAILABLE_RETRY_MS);
+      continue;
+    }
+
+    handle(ctx, result, pretty.submitted);
+    return;
+  }
 }
 
 /** 轮询到终态：间隔取 max(服务端建议, 3s)，逐轮温和退避，撞 429 加倍退避 */
@@ -5003,7 +5100,8 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
 
   precheck [-f items.json]              批量报价（≤100 项）
   precheck --model <id> --capability <cap> [--params k=v,…|--params-json '{…}']
-                                        单项快捷报价
+           [--canvas <canvasId> --node <nodeId>] [--reference …]
+                                        单项快捷报价（与 generate 同一套参数，凭证才对得上那次提交）
 
   generate [-f body.json] [--request-id <uuid>]
   generate --request-id <uuid> --model <id> --capability <cap>
@@ -5020,6 +5118,9 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
                                         模型须声明参考视频能力；顺序即提示词 <Video k> 编号），
                                         白模换角：先 --capability blockout --params sourceVideo=<原片>
                                         出白模片，再把它当 --reference-video 喂 ref2v，见「白模换角」
+                                        自动兜底：凭证不符 / 已用过 / 过期 → 按当前参数重新报价再提交；
+                                        卡上已有生成在跑 → 等它结束再提交（--busy-timeout 秒，缺省 600，0 = 不等）；
+                                        服务暂不可用 → 20 秒后重试一次。三种拒绝都发生在扣费之前
 
   task <taskId> [--watch] [--timeout <秒>]
                                         查任务；--watch 轮询到终态（间隔遵守服务端建议，退避封顶 ${POLL_MAX_MS / 1000}s）

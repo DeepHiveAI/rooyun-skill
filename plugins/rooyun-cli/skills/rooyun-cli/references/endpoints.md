@@ -228,7 +228,7 @@ dj canvas structure "$CANVAS" | jq -r '.data.nodes[] | select(.title=="镜1 推�
 | 多少钱 | `pricing` | `null` = 未配价，提交必被拒；`tierMultipliers` = 按档倍率（基价档为 1）。**报价一律以 `precheck` 为准**——参考视频、首尾帧等场景另有价目 |
 | 档位 / 画质 | `image.sizes`、`image.qualities`、`video.resolutions` | 用户没说就用最低价档（倍率最小、且在可选档内的那档；倍率不一定是 1）并在 `precheck` 与 `generate` 两边显式带；`qualities` 只有一项就别传 `quality` |
 | 参考素材上限 | `image.maxReferenceImages`、`video.referenceImages` / `referenceVideos` / `referenceAudios` / `referenceTotal`（三类合计）、`video.referenceAudioOnly`、`video.referenceMediaMaxSec` | **各模型按官方能力声明、彼此不同，一律以目录为准，别硬编张数**。超出任一上限提交即被拒（400/422，不建任务、不扣费），**不会静默截断**——先删减或换上限更高的模型。例：Seedance 2.0 系 图 9 / 视频 3 / 音频 3 / 合计 12、参考音视频 ≤15 秒；Seedance 2.5 图 30 / 视频 10 / 音频 10 / 合计 50、≤30 秒且可只给参考音频（`referenceAudioOnly: true`）。`referenceVideos` 为 0 的模型不能做动作/运镜参考 |
-| 时长 | `video.durationSec` | 区间外的会被夹取；超过 30 秒直接 400；16–30 秒只有目录上限 ≥ 该值的模型接受（目前只有官方直连 Seedance 2.5，4–30 秒），其余模型 400、不扣费 |
+| 时长 | `video.durationSec` | 区间外的会被夹取；超过 30 秒直接 400；16–30 秒只有目录上限 ≥ 该值的模型接受（哪些模型支持以 `dj models` 的「视频」行为准，别凭记忆），其余模型 400、不扣费 |
 | 动图 / 矢量图 | `image.outputFormats` | 含 `gif` / `svg` 的模型才能传 `params.outputFormat`（见「产物格式」节） |
 | 透明底 / 抠图 | `image.transparentBackground`、`image.removebg` | 键缺席 = 不支持（见下面两节） |
 

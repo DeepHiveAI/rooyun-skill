@@ -4,8 +4,8 @@ display_name: RooYun 命令行工具箱
 display_name_en: RooYun CLI Toolbox
 description_zh: RooYun 精简版（自由模式）：只告诉智能体终端里的 dj.mjs 能调哪些能力——文生图、图生图、图生视频、首尾帧、参考生视频、数字人口播、配音、音乐、音效、视频高清、上传与下载素材、站内一键应用，以及可选的画布读写和平台 LLM 辅助。不预设创作流程，提示词原样提交，用哪个模型由用户决定。生成会花积分，任何生成前先报价，用户确认或事先明确授权花钱后才提交。与完整版 RooYun 二选一安装。
 description_en: Lightweight free-form RooYun toolbox - tells the agent which capabilities the bundled dj.mjs CLI exposes - text-to-image, image editing, image-to-video, first/last frame, reference video, talking avatar, voice-over, music, sound effects, upscaling, asset upload and download, one-click apps, plus optional canvas access and platform LLM helpers. No fixed workflow - prompts are sent verbatim and the user picks the model. Generation spends credits; every paid step is quoted and confirmed first. Install either this or the full RooYun skill, not both.
-version: 1.68.0
-releasedAt: 2026-11-29
+version: 1.69.0
+releasedAt: 2026-11-30
 description: RooYun 精简版（CLI 自由模式）：只告诉你终端里的 dj.mjs 能调哪些能力、各产出什么——文生图、图生图/编辑、图生视频、首尾帧、参考图生视频、数字人口播、配音、音乐、音效、视频高清、视频转白模、上传素材、下载产物，以及可选的画布读写和平台 LLM 辅助（提示词优化、参考图/参考片反推提示词、剧本拆解）。不预设创作流程：提示词怎么写、先做什么后做什么、用哪个模型、要不要画布，全由用户决定。当用户说「用 RooYun 生成一张图 / 一段视频」「我自己写提示词」「别走固定流程」「直接调 RooYun 的工具」「rooyun-cli」，或提到 RooYun、ROOYUN_API_TOKEN 且想自己掌控创作时使用。生成会花用户的真钱，任何生成前先报价，用户确认或事先明确授权花钱后才提交。
 ---
 
@@ -228,7 +228,7 @@ dj canvas structure <canvasId> --pretty            # 读回结构拿 nodeId / as
 - **两个 402 处置相反**：`insufficient_credits` = 账户没钱（换模型或充值，让用户选）；
   `token_limit_exceeded` = 这枚令牌限额用完，账户可能还有钱——去 `/profile#api` 调额度，**别劝充值**。
 - **`succeeded` 但没有 `assetId`**：产物做出来了、钱已花，只是转存失败——`dj assets list` 按时间找，**别重新生成**。
-- **`rate_limited`**：按提示退避；提交生成是 10 次/分/令牌，批量就逐条提交，别并发轰。
+- **`rate_limited`**：按提示退避；提交生成是 30 次/分/令牌，批量就逐条提交，别并发轰。
 - **`invalid_request` / `asset_unresolved`**：参数或 assetId 有问题，改了再发，重试没用。
 - 其余见 [`references/errors.md`](references/errors.md)；各命令响应字段见 [`references/endpoints.md`](references/endpoints.md)。
 
