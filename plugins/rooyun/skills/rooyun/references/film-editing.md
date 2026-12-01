@@ -10,8 +10,10 @@
 
 ```bash
 # 1) 建工程（免费）：画布分组 / 资产库素材 / 一条上传视频，三选一
-dj edit create --canvas "$CANVAS" --group "$GROUP"
-#    → data.project.projectId、data.project.revision（=1）、data.skipped（没铺进去的素材和原因，照实告诉用户）
+#    画布来源一律带 --reuse：这一组已有工程就直接返回（data.created=false），重跑不会建出一堆工程
+dj edit create --canvas "$CANVAS" --group "$GROUP" --reuse
+#    → data.project.projectId、data.project.revision、data.created、data.skipped（没铺进去的素材和原因，照实告诉用户）
+#    不知道 projectId 时先 `dj edit list --canvas "$CANVAS" --group "$GROUP"` 找，别重新建
 
 # 2) 报价（不带 --yes 只报价，未扣费）
 dj edit auto "$PROJECT" --duration 30 --style tight --versions 3
@@ -38,13 +40,31 @@ node download.mjs --asset "$ASSET_ID" --out ./out
 - 报价返回 503 且说「功能未就绪」= 平台还没上线一键剪辑：告诉用户，改走流程二。
 - 采用之后照样可以继续手动精修（流程二），再渲染。
 
+### 建工程时的声音（与站内「剪辑成片」的四个预设对应）
+
+| 用户要的 | 旗标 |
+|---|---|
+| 仅原声（缺省） | 不带 |
+| 静音，进去再配 | `--mute-source` |
+| 原声 + 配乐 | `--bgm-asset <配乐 assetId>` |
+| 配音 + 配乐（关原声） | `--mute-source --voice-asset <配音 assetId> --bgm-asset <配乐 assetId>` |
+
+配音 / 配乐用画布上音频卡的 `assetId`（`dj canvas structure <canvasId>` 读出来；只有外链、没进资产库的音频用不了）。
+读不到的进 `skipped`，照实告诉用户。`--reuse` 命中已有工程时这些旗标不生效。
+
+### 从画布到成片：多场合成一集
+
+`createStoryboard` 带 `layout:"grouped"` 时每场一个分组。整集要一起剪：先用 ops `groupCards` 把各场的分组再包成一个「集」分组，
+`edit create` 用这个外层分组的 id。剪辑按「分组顺序 → 镜号」收集组内所有层级的视频卡。
+
 ## 流程二：手动精修（读时间线 → 改 JSON → PUT → 渲染）
 
 ```bash
 dj edit get "$PROJECT" --out tl.json          # 时间线写进 tl.json，stderr 打出当前 revision
 # …改 tl.json（规则见下）…
 dj edit put "$PROJECT" --revision 3 --file tl.json
-#    校验不过：HTTP 400，error.meta.errors 逐条给出可读路径，例如
+#    校验不过：HTTP 400，stderr「详情：」一行列出前几条，完整列表在响应顶层的 meta.errors
+#    （不在 error 对象里），每条是一个可读路径，例如
 #      tracks[2].clips[5].trim.outMs 超出素材时长 6000
 #    照着改再 put，别瞎猜；revision_conflict = 别处改过，重新 get 合并后再 put
 dj edit captions "$PROJECT"                   # 可选：识别字幕写进字幕轨（免费，完成后 revision +1，要重新 get）
@@ -100,5 +120,5 @@ dj edit tts "$PROJECT" --caption "$CAPTION_CLIP" --cues 0-9 --voice female-shaon
 
 ## MCP 客户端
 
-同一套能力的 MCP 工具：`create_edit_project` · `get_edit_project` · `update_edit_project` · `auto_edit` · `get_auto_edit` ·
+同一套能力的 MCP 工具：`create_edit_project` · `list_edit_projects` · `get_edit_project` · `update_edit_project` · `auto_edit` · `get_auto_edit` ·
 `apply_auto_edit` · `render_edit_project` · `get_render` · `search_sfx` · `transcribe_captions` · `get_caption_job` · `read_aloud` · `get_read_aloud`。成片下载用 `get_asset_download_url`。

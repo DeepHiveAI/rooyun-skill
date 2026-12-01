@@ -3,7 +3,7 @@
   "name": "com.rooyun/rooyun",
   "title": "RooYun",
   "description": "AI content studio for short videos, e-commerce, images and short dramas on an infinite canvas",
-  "version": "1.70.0",
+  "version": "1.71.0",
   "websiteUrl": "https://www.rooyun.com/developers?utm_source=mcp-registry",
   "repository": {
     "url": "https://github.com/DeepHiveAI/rooyun-skill",

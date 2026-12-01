@@ -52,7 +52,7 @@ const DEFAULT_BASE = "https://www.rooyun.com";
  *
  * 它不是第二个真相源：生成脚本从 SKILL.md 派生写入，两处不一致时构建就红。
  */
-const EMBEDDED_SKILL_VERSION = "1.70.0";
+const EMBEDDED_SKILL_VERSION = "1.71.0";
 
 /**
  * 单次 HTTP 请求的**空闲**超时（毫秒）：两次收到字节之间允许的最大间隔，
@@ -5248,8 +5248,11 @@ const HELP = `dj.mjs · RooYun 开放 API v1 客户端（零依赖，Node ≥ 18
                                         单条视频 → 爆款复刻蓝图（站内「爆款复刻」同款报告）
                                         ★收费：先 --quote 报价、等用户确认再正式提交；缓存命中免费
   video-analysis <analysisId> [--out report.json]   查一次单视频分析（不等，免费）
-  edit create (--canvas <id> --group <groupId> | --assets <id,id…> | --upload <assetId>) [--title …]
-                                        建剪辑工程：主轨按顺序铺好（免费）。之后二选一：
+  edit create (--canvas <id> --group <groupId> [--reuse] | --assets <id,id…> | --upload <assetId>) [--title …]
+             [--mute-source] [--voice-asset <assetId>] [--bgm-asset <assetId>]
+                                        建剪辑工程：主轨按顺序铺好（免费）。--reuse = 这一组已有工程就直接返回；
+                                        --mute-source 关原声、--voice-asset / --bgm-asset 铺配音 / 配乐轨。之后二选一：
+  edit list [--canvas <id> --group <groupId>] [--limit 1-50]   列出剪辑工程（免费），丢了 projectId 时用它找
   edit auto <projectId> [--duration auto|15|30|60] [--style tight|sell|slow] [--versions 1-3] [--dry-run | --yes]
                                         AI 一键剪辑出 1–3 版（★收费：默认只报价，用户确认后加 --yes 提交并等结果）
   edit auto-get <projectId> <jobId>     查一键剪辑结果；edit apply <projectId> <jobId> --version A --revision <n> 采用一版
@@ -7672,6 +7675,18 @@ const EDIT_POLL_MS = 5_000;
 const EDIT_POLL_MAX_MS = 30_000;
 const DEFAULT_EDIT_TIMEOUT_S = 900;
 
+/**
+ * `edit create` 的声音默认值（OpenAPI 2.74.0 `sound`）：三个旗标都没给 = 不带 sound（服务端缺省仅原声）。
+ * 站内四个预设：静音 `--mute-source`；原声 + 配乐 `--bgm-asset <id>`；配音 + 配乐 `--mute-source --voice-asset <id> --bgm-asset <id>`。
+ */
+function editSoundBody(flags) {
+  const mute = flags["mute-source"] === true || flags["mute-source"] === "true";
+  const voice = typeof flags["voice-asset"] === "string" ? flags["voice-asset"] : undefined;
+  const bgm = typeof flags["bgm-asset"] === "string" ? flags["bgm-asset"] : undefined;
+  if (!mute && !voice && !bgm) return {};
+  return { sound: { keepVideoAudio: !mute, ...(voice ? { voiceAssetId: voice } : {}), ...(bgm ? { bgmAssetId: bgm } : {}) } };
+}
+
 /** 取工程 id 位置参数 */
 function editProjectArg(positional, sub) {
   const id = positional[1];
@@ -7818,8 +7833,19 @@ async function cmdEdit(ctx, { positional, flags }) {
         ...(typeof flags.group === "string" ? { groupId: flags.group } : {}),
         ...(assets ? { assetIds: assets } : {}),
         ...(typeof flags.upload === "string" ? { uploadAssetId: flags.upload } : {}),
+        ...(flags.reuse === true || flags.reuse === "true" ? { reuse: true } : {}),
+        ...editSoundBody(flags),
       };
       handle(ctx, await request(ctx, "POST", "/edit-projects", body));
+      return;
+    }
+    case "list": {
+      const params = new URLSearchParams();
+      if (typeof flags.canvas === "string") params.set("canvasId", flags.canvas);
+      if (typeof flags.group === "string") params.set("groupId", flags.group);
+      if (flags.limit !== undefined) params.set("limit", String(intFlag(flags, "limit", 50)));
+      const q = params.toString();
+      handle(ctx, await request(ctx, "GET", `/edit-projects${q ? `?${q}` : ""}`));
       return;
     }
     case "get": {
@@ -7953,7 +7979,7 @@ async function cmdEdit(ctx, { positional, flags }) {
       return;
     }
     default:
-      fail("edit 子命令：create / get / put / auto / auto-get / apply / render / render-get / captions / captions-get / tts / tts-get（用 dj.mjs --help 看用法）");
+      fail("edit 子命令：create / list / get / put / auto / auto-get / apply / render / render-get / captions / captions-get / tts / tts-get（用 dj.mjs --help 看用法）");
   }
 }
 

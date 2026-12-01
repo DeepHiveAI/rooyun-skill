@@ -4,8 +4,8 @@ display_name: RooYun AI 创作
 display_name_en: RooYun AI Creative Studio
 description_zh: 用自然语言驱动 RooYun AI 内容创作平台，做短视频、电商带货视频、商品图与海报、短剧都可以：文生图、图生视频、数字人口播、配音配乐，一句话直接出成片；站内一键应用处理商品图（换场景、换装、抠图、白底主图、扩图、高清修复）；套用现成模板给商品出片，爆款视频复刻、视频换人重演；需要精细创作时在无限画布上搭剧本、角色、场景与分镜，小说改剧本、导演式拆镜。另有撤回画布改动、项目记忆、素材检索、账单与消息，以及选题简报、对标博主与爆款文案检索。生成会花积分，任何生成前都先报价，用户确认或事先明确授权花钱后才提交。
 description_en: Drive the RooYun AI content creation platform in natural language - short videos, e-commerce product videos, product images and posters, and short dramas. Text-to-image, image-to-video, talking avatars, voice-over and music, and one-sentence finished videos; one-click apps for product images (new scenes, outfit swap, cutout, white background, outpaint, upscale); template runs for product videos, viral video recreation and character swap; and, for detailed work, an infinite canvas with scripts, characters, scenes and storyboards, including novel-to-script adaptation and director-style shot breakdowns. Also canvas revert, project memory, asset search, billing and notifications, plus topic briefs, creator benchmarking and viral copy search. Generation spends credits; every paid step is quoted first and submitted only after the user confirms or has explicitly authorized the spend in advance.
-version: 1.70.0
-releasedAt: 2026-11-30
+version: 1.71.0
+releasedAt: 2026-12-01
 description: 用自然语言驱动 RooYun（AI 短视频与内容创作平台：短视频、电商带货、图片、短剧）的开放 API：建项目与无限画布、按「剧本 → 角色/场景/道具 → 分镜视频卡 → 生成」的固定顺序搭画布、用平台 LLM 把小说改成分集剧本、把剧本按导演式拆镜拆成结构化的角色/场景/道具/分镜再落成卡片、调模型生成图片视频音频并自动落回卡片、把一段现成视频里的 1–2 个人换成你的角色重演（保留场景与原声）、把一段现成视频转成白模再让新角色复刻它的动作与运镜、把一整件多步创作任务委托给站内画布创作助手（花钱的每一步仍由用户逐项批准）、一句话直接出成片（不用建画布，助手出简报与成片计划、用户批准后服务端做完）、套用平台的画布模板一键出片（填素材 → 报价 → 按模板执行 → 取成片）、用站内一键应用处理素材（商品换场景、换装、白底主图、老照片修复、扩图、抠图、高清、配音、写歌、音效）、撤回自己或助手对画布的写入、给项目记「本作约定」、按描述检索自己的素材、看本月账单与站内消息、反推参考素材的提示词、质检分镜图、下载产物到本地、把抖音视频分享链接解析成可直接下载的视频直链，供本地看片做对标分析；以及选题情报一条链：读每日频道简报（选题 + 「AI 数字人做不做得了」的可执行性判断 + 对标参考）、订阅对标博主并按增速看谁在起来、查热榜与每日选题报告、检索文案库看别人的爆款是怎么写的（钩子/段落节奏/CTA）。当用户说「用 RooYun 生成分镜 / 把我的剧本做成视频工程 / 拆一下这个剧本的角色 / 在 RooYun 里建个项目 / 把这段视频换成我的角色重演 / 换人重演 / 用模板给我的商品出一条 / 有哪些现成模板 / 一句话给我出条片 / 帮我把这张商品图换个场景 / 抠个图出白底主图 / 把刚才改的撤回 / 记住这部剧女主不穿红色 / 找一下我那张雨夜的图 / 这个月花了多少 / 把这本小说改成剧本 / 小说改剧本 / 导演式拆镜 / 下载我 RooYun 项目的产物 / 查我 RooYun 还剩多少积分 / 帮我把这条抖音视频下下来看看 / 抓一下这个抖音博主的视频 / 今天做什么选题 / 帮我盯着这几个对标博主 / 别人这条爆款是怎么写的 / 看看今天的选题简报」，或提到 RooYun、rooyun.com、ROOYUN_API_TOKEN 时使用本技能。生成类会花用户的真钱，任何生成前必须先报价，用户确认或事先明确授权花钱后才提交；选题情报那条链全部只读、不扣积分。
 ---
 
@@ -47,7 +47,7 @@ RooYun 是「无限画布 + AI Agent」的 AI 内容创作平台，做短视频�
 | 专属数字人（仅管理员） | 管理员登记的专属数字人出口播：`dj digital-humans` 取 id → `avatar` 带 `params.digitalHumanId` + 配音，形象图不用传；非管理员列表恒为空（见 [`references/endpoints.md`](references/endpoints.md)「专属数字人」节） |
 | **锁角色音色** | 首镜定嗓（先出一段对白正片 → `dj voice-harvest` 从成片切各角色样本 → 试听确认后绑定），未过质量闸的角色走试镜定嗓闭环：试镜卡（`createCard auditionOf`）→ 抽人声轨 → 绑到角色 → 对白镜头走 `ref2v` + `--canvas/--node` 时服务端自动注入参考音频（回执 `meta.voiceSamples` 核对），同一角色全剧一把嗓子（见「角色音色一致性」章，对白剧必读） |
 | 传素材 | 上传本地图片/视频/音频换 `assetId`，之后可当首帧、参考图、图生图源图 |
-| **成片剪辑** | 不用剪映出成片（灰度开放）：`dj edit create` 建剪辑工程（主轨按镜序铺好）→ `dj edit auto` 一键剪辑出 1–3 版（★收费、默认只报价）或 `dj edit get/put` 手改时间线 JSON → `dj edit captions` 识别字幕、`dj edit tts` 朗读配音（★收费、默认只报价）→ `dj edit render` 云端渲染（首期免费）→ `download.mjs --asset` 下载 mp4；`dj sfx` 检索平台音效（见 [`references/film-editing.md`](references/film-editing.md)） |
+| **成片剪辑** | 不用剪映出成片（灰度开放）：`dj edit create --reuse` 建剪辑工程（主轨按镜序铺好；`dj edit list` 找回已有的）→ `dj edit auto` 一键剪辑出 1–3 版（★收费、默认只报价）或 `dj edit get/put` 手改时间线 JSON → `dj edit captions` 识别字幕、`dj edit tts` 朗读配音（★收费、默认只报价）→ `dj edit render` 云端渲染（首期免费）→ `download.mjs --asset` 下载 mp4；`dj sfx` 检索平台音效（见 [`references/film-editing.md`](references/film-editing.md)） |
 | 取产物 | 列资产、批量下载、完整性核对 |
 | 查账 | 钱包余额、账单流水、本令牌已烧多少额度 |
 | 拆解对标博主 | 解析抖音分享链接 → 发起深度分析 → 读账号画像（赛道/受众/叙事骨架/风格雷达/标题公式）与**可直接仿写的提示词**、逐条视频报告与 ASR 转写全文；需要原片还能转存进资产库 |
